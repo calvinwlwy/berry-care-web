@@ -34,7 +34,8 @@ class PolybagController extends Controller
 
     public function store(StorePolybagRequest $request): JsonResponse
     {
-        $polybag = Polybag::query()->create($request->validated())->refresh();
+        $values = $request->safe()->only(['code', 'block', 'location', 'is_active']);
+        $polybag = Polybag::query()->create($values)->refresh();
 
         return (new PolybagResource($polybag))
             ->additional(['message' => 'Polybag berhasil ditambahkan.'])
@@ -58,9 +59,20 @@ class PolybagController extends Controller
             ->response();
     }
 
-    public function destroy(Polybag $polybag): Response
+    public function destroy(Polybag $polybag): Response|JsonResponse
     {
         $this->authorize('delete', $polybag);
+        if ($polybag->readings()->exists() || $polybag->diagnoses()->exists()) {
+            return response()->json([
+                'message' => 'Pot memiliki riwayat pembacaan atau diagnosis dan tidak dapat dihapus. Nonaktifkan pot sebagai gantinya.',
+            ], 409);
+        }
+        if ($polybag->ripenessScans()->exists()) {
+            return response()->json([
+                'message' => 'Pot memiliki riwayat pemindaian kematangan dan tidak dapat dihapus. Nonaktifkan pot sebagai gantinya.',
+            ], 409);
+        }
+
         $polybag->delete();
 
         return response()->noContent();

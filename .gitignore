@@ -1,0 +1,6 @@
+/ml/datasets/
+/ml/runs/
+/ml/ripeness/datasets/
+/ml/ripeness/runs/
+*.pt
+*.zip

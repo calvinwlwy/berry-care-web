@@ -1,180 +1,116 @@
 import 'package:flutter/material.dart';
 
-import '../data/dummy_data.dart';
+import '../data/berry_care_models.dart';
+import '../data/berry_care_service.dart';
 import '../helper/constant.dart';
 import '../widget/app_widgets.dart';
+import '../widget/diagnosis_photo.dart';
 
 class HistoryDetail extends StatelessWidget {
   const HistoryDetail({required this.diagnosis, super.key});
 
-  final DiagnosisSample diagnosis;
+  final Diagnosis diagnosis;
 
   @override
   Widget build(BuildContext context) {
+    final imageUrl = diagnosis.imageUrl ?? diagnosis.imagePath;
+    final recordedAt = diagnosis.scannedAt ?? diagnosis.createdAt;
+
     return Scaffold(
+      backgroundColor: screenBackground,
       appBar: AppBar(
-        title: const Text(
-          'Detail Diagnosis',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        backgroundColor: screenBackground,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Detail Temuan'),
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Kembali',
         ),
-        actions: [
-          IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Contoh tampilan: belum tersambung ke server'),
-              ),
-            ),
-            icon: const Icon(Icons.ios_share_outlined),
-          ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           pagePadding,
-          space4,
+          space8,
           pagePadding,
           space24,
         ),
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(cardRadius),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) => Dialog(
-                insetPadding: const EdgeInsets.all(12),
-                child: InteractiveViewer(
-                  child: samplePhoto(
-                    url: diagnosis.photo,
-                    borderRadius: BorderRadius.circular(controlRadius),
-                  ),
+          imageUrl == null || imageUrl.isEmpty
+              ? const EmptyPhoto(message: 'Tidak ada foto diagnosis.')
+              : DiagnosisPhoto(
+                  imageUrl: resolveImageUri(imageUrl).toString(),
+                  detections: diagnosis.detections,
                 ),
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(cardRadius),
-              child: SizedBox(
-                height: 250,
-                child: samplePhoto(url: diagnosis.photo),
-              ),
-            ),
-          ),
           const SizedBox(height: space16),
-          const AppSampleLabel(),
-          const SizedBox(height: space8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  diagnosis.title,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SourceBadge(isAiAssisted: diagnosis.isAiAssisted),
+                const SizedBox(height: space12),
+                Text(
+                  diagnosis.label,
                   style: const TextStyle(
+                    color: inkColor,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
                   ),
                 ),
-              ),
-              AppBadge(label: diagnosis.type.toUpperCase()),
-            ],
-          ),
-          const SizedBox(height: space4),
-          Text(
-            '${diagnosis.pot} • ${diagnosis.date}',
-            style: const TextStyle(color: mutedColor, fontSize: 11),
-          ),
-          const SizedBox(height: space16),
-          AppCard(
-            padding: const EdgeInsets.all(space16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Akurasi diagnosis',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${diagnosis.accuracy}%',
-                      style: const TextStyle(
-                        color: primaryColor,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: space12),
+                _DetailRow(label: 'Jenis', value: _typeLabel(diagnosis.type)),
+                _DetailRow(
+                  label: 'Tingkat',
+                  value: _severityLabel(diagnosis.severity),
                 ),
-                const SizedBox(height: space8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(smallRadius),
-                  child: LinearProgressIndicator(
-                    value: diagnosis.accuracy / 100,
-                    minHeight: 7,
-                    backgroundColor: lightGreen,
-                    color: primaryColor,
+                _DetailRow(
+                  label: 'Pot',
+                  value: diagnosis.polybagCode ?? 'Tidak diketahui',
+                ),
+                _DetailRow(
+                  label: 'Kategori',
+                  value: diagnosis.categoryLabel?.trim().isNotEmpty == true
+                      ? diagnosis.categoryLabel!
+                      : 'Bagian tanaman: ${_typeLabel(diagnosis.type)}',
+                ),
+                _DetailRow(
+                  label: 'Waktu',
+                  value: recordedAt == null
+                      ? 'Tidak tersedia'
+                      : _formatDate(recordedAt),
+                ),
+                if (diagnosis.confidence != null)
+                  _DetailRow(
+                    label: 'Akurasi',
+                    value: '${diagnosis.confidence!.toStringAsFixed(1)}%',
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Akurasi pada hasil diagnosis contoh',
-                  style: TextStyle(color: mutedColor, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: space12),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.assignment_outlined,
-                      color: primaryColor,
-                      size: 17,
+                if (diagnosis.notes?.trim().isNotEmpty == true)
+                  _DetailRow(label: 'Catatan', value: diagnosis.notes!.trim()),
+                if (diagnosis.recommendation?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: space16),
+                  const Text(
+                    'Rekomendasi Tindakan Awal',
+                    style: TextStyle(
+                      color: inkColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
                     ),
-                    SizedBox(width: space8),
-                    Text(
-                      'CATATAN AGRONOMIS',
-                      style: TextStyle(
-                        color: primaryColor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: space8),
-                Text(
-                  diagnosis.note,
-                  style: const TextStyle(fontSize: 12, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: space12),
-          AppCard(
-            padding: const EdgeInsets.symmetric(
-              horizontal: space12,
-              vertical: space12,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    diagnosis.sync,
+                  ),
+                  const SizedBox(height: space4),
+                  Text(
+                    diagnosis.recommendation!,
                     style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      color: mutedColor,
+                      fontSize: 12,
+                      height: 1.5,
                     ),
                   ),
-                ),
+                  const SizedBox(height: space4),
+                  const Text(
+                    'Saran awal saja; konfirmasikan dengan agronom sebelum tindakan lanjutan.',
+                    style: TextStyle(color: mutedColor, fontSize: 10),
+                  ),
+                ],
               ],
             ),
           ),
@@ -182,4 +118,80 @@ class HistoryDetail extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SourceBadge extends StatelessWidget {
+  const _SourceBadge({required this.isAiAssisted});
+
+  final bool isAiAssisted;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: space8, vertical: space4),
+    decoration: BoxDecoration(
+      color: isAiAssisted ? paleGreen : const Color(0xFFF1F5F9),
+      borderRadius: BorderRadius.circular(smallRadius),
+      border: Border.all(color: isAiAssisted ? lightGreen : borderColor),
+    ),
+    child: Text(
+      isAiAssisted ? 'Hasil AI (Disimpan Otomatis)' : 'Input Manual',
+      style: TextStyle(
+        color: isAiAssisted ? darkGreen : mutedColor,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: space12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 86,
+          child: Text(
+            label,
+            style: const TextStyle(color: mutedColor, fontSize: 12),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              color: inkColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+String _typeLabel(String type) => switch (type) {
+  'leaf' => 'Daun',
+  'fruit' => 'Buah',
+  _ => type,
+};
+
+String _severityLabel(String severity) => switch (severity) {
+  'ok' => 'Normal',
+  'watch' => 'Perlu dipantau',
+  'action' => 'Perlu tindakan',
+  _ => severity,
+};
+
+String _formatDate(DateTime date) {
+  final local = date.toLocal();
+  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }

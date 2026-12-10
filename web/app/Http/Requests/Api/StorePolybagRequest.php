@@ -3,10 +3,23 @@
 namespace App\Http\Requests\Api;
 
 use App\Models\Polybag;
-use Illuminate\Validation\Rule;
 
 class StorePolybagRequest extends ApiFormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $number = $this->input('number');
+        $code = $this->input('code');
+        $this->merge([
+            'code' => is_numeric($number)
+                ? 'POT-'.str_pad((string) (int) $number, 2, '0', STR_PAD_LEFT)
+                : (is_string($code) ? mb_strtoupper(trim($code)) : $code),
+            'block' => is_string($this->input('block'))
+                ? mb_strtoupper(trim($this->input('block')))
+                : $this->input('block'),
+        ]);
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', Polybag::class) ?? false;
@@ -16,7 +29,8 @@ class StorePolybagRequest extends ApiFormRequest
     {
         return [
             'code' => ['required', 'string', 'max:50', 'regex:/^POT-[A-Z0-9-]+$/', 'unique:polybags,code'],
-            'block' => ['required', Rule::in(['A', 'B', 'C'])],
+            'number' => ['sometimes', 'integer', 'between:1,999'],
+            'block' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
             'location' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ];
@@ -27,9 +41,12 @@ class StorePolybagRequest extends ApiFormRequest
         return [
             'code.required' => 'Kode polybag wajib diisi.',
             'code.regex' => 'Format kode harus diawali POT-.',
-            'code.unique' => 'Kode polybag sudah digunakan.',
+            'code.unique' => 'Pot :input sudah ada.',
+            'number.integer' => 'Nomor pot harus berupa angka.',
+            'number.between' => 'Nomor pot harus antara 1 sampai 999.',
             'block.required' => 'Blok wajib diisi.',
-            'block.in' => 'Blok harus A, B, atau C.',
+            'block.regex' => 'Blok hanya boleh berisi huruf dan angka.',
+            'block.max' => 'Nama blok maksimal 10 karakter.',
             'location.string' => 'Lokasi harus berupa teks.',
             'is_active.boolean' => 'Status aktif harus berupa boolean.',
         ];

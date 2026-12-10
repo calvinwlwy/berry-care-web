@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateDeviceKey;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\WarnApiLoginCredentialsInQueryString;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
+            'device.key' => AuthenticateDeviceKey::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

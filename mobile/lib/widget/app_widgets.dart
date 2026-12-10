@@ -375,34 +375,6 @@ class EmptyPhoto extends StatelessWidget {
   }
 }
 
-Widget samplePhoto({
-  required String url,
-  BoxFit fit = BoxFit.cover,
-  double? width,
-  double? height,
-  BorderRadius? borderRadius,
-}) {
-  return ClipRRect(
-    borderRadius: borderRadius ?? BorderRadius.zero,
-    child: Image.network(
-      url,
-      width: width,
-      height: height,
-      fit: fit,
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
-        return const EmptyPhoto(
-          loading: true,
-          message: 'Memuat foto contoh...',
-        );
-      },
-      errorBuilder: (context, error, stackTrace) => const EmptyPhoto(
-        message: 'Foto contoh tidak tersedia. Periksa koneksi internet.',
-      ),
-    ),
-  );
-}
-
 class AppChip extends StatelessWidget {
   const AppChip({
     required this.label,
@@ -460,22 +432,6 @@ class AppChip extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class AppSampleLabel extends StatelessWidget {
-  const AppSampleLabel({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'Data contoh',
-      style: TextStyle(
-        color: mutedColor,
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
       ),
     );
   }

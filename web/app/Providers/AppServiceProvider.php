@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Device;
 use App\Services\LoginAttemptLogger;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,29 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('api-user|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        RateLimiter::for('device-ingest', function (Request $request) {
+            $device = $request->attributes->get('device');
+            $response = function (Request $request, array $headers): JsonResponse {
+                Log::warning('Device ingest rate limit exceeded.', [
+                    'device_id' => $request->attributes->get('device')?->getKey(),
+                    'ip' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'message' => 'Terlalu banyak data perangkat. Coba lagi sebentar.',
+                ], 429, $headers);
+            };
+
+            return [
+                Limit::perMinute(30)
+                    ->by('device-ingest-device|'.($device instanceof Device ? $device->id : 'unknown'))
+                    ->response($response),
+                Limit::perMinute(120)
+                    ->by('device-ingest-ip|'.$request->ip())
+                    ->response($response),
+            ];
+        });
 
         RateLimiter::for('google-mobile-login', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('google-mobile-login|'.$request->ip())

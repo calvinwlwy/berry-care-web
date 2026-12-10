@@ -387,13 +387,11 @@ class _LoginState extends State<Login> {
                             AppButton(
                               label: _isLoading || _isGoogleLoading
                                   ? 'Memeriksa akses...'
-                                  : 'Masuk Tugas Kebun',
+                                  : 'Masuk',
                               onPressed: _isLoading || _isGoogleLoading
                                   ? null
                                   : _login,
-                              trailingIcon: _isLoading || _isGoogleLoading
-                                  ? null
-                                  : Icons.chevron_right,
+                              centerLabel: true,
                             ),
                             if (kIsWeb) ...[
                               const SizedBox(height: space12),

@@ -1,0 +1,44 @@
+{
+  "angular leafspot": {
+    "name_id": "Bercak Daun Bersudut",
+    "type": "leaf",
+    "severity": "watch",
+    "recommendation": "Singkirkan daun yang sangat terdampak, bersihkan alat, dan hindari memindahkan air dari tanaman yang dicurigai sakit."
+  },
+  "anthracnose fruit rot": {
+    "name_id": "Busuk Buah Antraknosa",
+    "type": "fruit",
+    "severity": "action",
+    "recommendation": "Pisahkan dan buang buah yang busuk; jaga buah agar tidak menyentuh tanah dan bersihkan alat setelah digunakan."
+  },
+  "blossom blight": {
+    "name_id": "Hawar Bunga",
+    "type": "fruit",
+    "severity": "action",
+    "recommendation": "Periksa bunga dan buah di sekitarnya, singkirkan bagian yang membusuk, dan minta konfirmasi agronom."
+  },
+  "gray mold": {
+    "name_id": "Kapang Kelabu (Botrytis)",
+    "type": "fruit",
+    "severity": "action",
+    "recommendation": "Singkirkan buah atau bagian yang berjamur, tingkatkan sirkulasi udara, dan hindari kondisi tanaman terlalu lama basah."
+  },
+  "leaf spot": {
+    "name_id": "Bercak Daun",
+    "type": "leaf",
+    "severity": "watch",
+    "recommendation": "Singkirkan daun yang sangat terdampak, jaga sirkulasi udara, dan pantau penyebaran pada daun lain."
+  },
+  "powdery mildew fruit": {
+    "name_id": "Embun Tepung pada Buah",
+    "type": "fruit",
+    "severity": "watch",
+    "recommendation": "Pisahkan buah yang terdampak dan periksa buah di sekitarnya; konfirmasikan temuan dengan agronom sebelum tindakan lanjutan."
+  },
+  "powdery mildew leaf": {
+    "name_id": "Embun Tepung pada Daun",
+    "type": "leaf",
+    "severity": "watch",
+    "recommendation": "Periksa permukaan daun, singkirkan bagian yang sangat terdampak, dan jaga sirkulasi udara di sekitar tanaman."
+  }
+}

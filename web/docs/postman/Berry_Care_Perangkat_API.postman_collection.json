@@ -1,0 +1,124 @@
+{
+  "info": {
+    "_postman_id": "8b0fbeb1-2df6-4d35-85ee-9e97bf9d87c2",
+    "name": "Berry Care - API Perangkat ESP32",
+    "description": "Uji ingest sensor perangkat. Buat perangkat dan pot aktif di web, lalu isi deviceKey pada environment lokal.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api" },
+    { "key": "deviceKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Kirim data tanah",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"polybag_code\": \"POT-05\",\n  \"nitrogen\": 42.0,\n  \"phosphorus\": 25.0,\n  \"potassium\": 130.0,\n  \"soil_moisture\": 55.0\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('Data tanah diterima', () => { pm.expect(body.message).to.eql('Data diterima.'); pm.expect(body.data.sensor_reading_id).to.be.a('number'); pm.expect(body.data.climate_reading_id).to.eql(null); });"] } }]
+    },
+    {
+      "name": "Kirim data udara",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"temperature\": 24.5,\n  \"humidity\": 82.0\n}" },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('Data udara diterima', () => { pm.expect(body.message).to.eql('Data diterima.'); pm.expect(body.data.sensor_reading_id).to.eql(null); pm.expect(body.data.climate_reading_id).to.be.a('number'); });"] } }]
+    },
+    {
+      "name": "Kirim data gabungan",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"polybag_code\": \"POT-05\",\n  \"nitrogen\": 42.0,\n  \"phosphorus\": 25.0,\n  \"potassium\": 130.0,\n  \"soil_moisture\": 55.0,\n  \"temperature\": 24.5,\n  \"humidity\": 82.0\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.test('Kedua kelompok diterima', () => { pm.expect(body.message).to.eql('Data diterima.'); pm.expect(body.data.sensor_reading_id).to.be.a('number'); pm.expect(body.data.climate_reading_id).to.be.a('number'); });"] } }]
+    },
+    {
+      "name": "Tanpa kunci (401)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"temperature\": 24.5,\n  \"humidity\": 82.0\n}" },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));", "pm.test('Pesan kunci tidak valid', () => pm.expect(pm.response.json().message).to.eql('Kunci perangkat tidak valid.'));"] } }]
+    },
+    {
+      "name": "Kunci salah (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "bc_kunci-salah" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"temperature\": 24.5,\n  \"humidity\": 82.0\n}" },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));", "pm.test('Pesan kunci tidak valid', () => pm.expect(pm.response.json().message).to.eql('Kunci perangkat tidak valid.'));"] } }]
+    },
+    {
+      "name": "Nilai di luar rentang (422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"temperature\": 24.5,\n  \"humidity\": 120\n}" },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 422', () => pm.response.to.have.status(422));", "const body = pm.response.json();", "pm.test('Kesalahan kelembapan terinci', () => { pm.expect(body.message).to.eql('Data yang diberikan tidak valid.'); pm.expect(body.errors).to.have.property('humidity'); });"] } }]
+    },
+    {
+      "name": "Kelompok tidak lengkap (422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"temperature\": 24.5\n}" },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 422', () => pm.response.to.have.status(422));", "pm.test('Kesalahan kelompok udara terinci', () => pm.expect(pm.response.json().errors).to.have.property('humidity'));"] } }]
+    },
+    {
+      "name": "Pot tidak ada (422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Key", "value": "{{deviceKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"polybag_code\": \"POT-TIDAK-ADA\",\n  \"nitrogen\": 42.0,\n  \"phosphorus\": 25.0,\n  \"potassium\": 130.0\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/device/readings", "host": ["{{baseUrl}}"], "path": ["device", "readings"] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 422', () => pm.response.to.have.status(422));", "pm.test('Pot tidak ditemukan', () => pm.expect(pm.response.json().errors.polybag_code[0]).to.eql('Pot tidak ditemukan.'));"] } }]
+    }
+  ]
+}

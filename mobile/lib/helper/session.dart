@@ -53,8 +53,21 @@ class Session {
 
   static SessionUser? _current;
   static bool _remembered = false;
+  static int? selectedPolybagId;
+  static String? selectedPolybagCode;
+  static String? selectedPolybagBlock;
 
   static SessionUser? get current => _current;
+
+  static void rememberPolybag({
+    required int id,
+    required String code,
+    required String block,
+  }) {
+    selectedPolybagId = id;
+    selectedPolybagCode = code;
+    selectedPolybagBlock = block;
+  }
 
   static Future<SessionUser?> restore() async {
     final preferences = await SharedPreferences.getInstance();
@@ -114,6 +127,9 @@ class Session {
   static Future<void> clear() async {
     _current = null;
     _remembered = false;
+    selectedPolybagId = null;
+    selectedPolybagCode = null;
+    selectedPolybagBlock = null;
     final preferences = await SharedPreferences.getInstance();
     await _removeStoredSession(preferences);
   }

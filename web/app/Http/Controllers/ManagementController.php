@@ -3,110 +3,248 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Web\IndexUsersRequest;
+use App\Http\Requests\Web\StorePolybagRequest;
 use App\Http\Requests\Web\StoreUserRequest;
+use App\Http\Requests\Web\UpdatePolybagRequest;
 use App\Http\Requests\Web\UpdateUserRequest;
+use App\Http\Requests\Web\UpdateWebThresholdsRequest;
+use App\Models\Alert;
+use App\Models\Device;
+use App\Models\Diagnosis;
+use App\Models\Polybag;
+use App\Models\RipenessScan;
+use App\Models\SensorReading;
+use App\Models\Threshold;
 use App\Models\User;
-use App\Services\DummyDataService;
+use App\Services\DashboardSummaryService;
+use App\Services\ThresholdEvaluator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 class ManagementController extends Controller
 {
-    public function __construct(private readonly DummyDataService $data) {}
+    public function __construct(
+        private readonly DashboardSummaryService $summary,
+        private readonly ThresholdEvaluator $evaluator,
+    ) {}
 
     public function polybags(Request $request): View
     {
-        $query = (string) $request->query('q', '');
-        $block = (string) $request->query('block', 'Semua Blok');
-        $polybags = array_values(array_filter($this->data->polybags(), function (array $polybag) use ($query, $block): bool {
-            return ($block === 'Semua Blok' || $polybag['block'] === $block)
-                && ($query === '' || str_contains(strtolower($polybag['id']), strtolower($query)));
-        }));
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'block' => ['nullable', 'string', 'max:10'],
+            'status' => ['nullable', 'in:optimal,deficient,unknown,alert'],
+            'severity' => ['nullable', 'in:info,warning,critical'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $thresholds = $this->evaluator->thresholdValues();
+        $query = Polybag::query()
+            ->with([
+                'latestReading',
+                'latestRipenessScan',
+                'ripenessScans' => fn (HasMany $scans) => $scans->latest('scanned_at')->limit(10),
+                'alerts' => fn (HasMany $alerts) => $alerts->where('status', 'active')->latest(),
+                'readings' => fn (HasMany $readings) => $readings->latest('recorded_at')->limit(30),
+            ])
+            ->orderBy('code');
+
+        if (! empty($filters['q'])) {
+            $search = $filters['q'];
+            $query->where(fn (Builder $builder) => $builder
+                ->where('code', 'like', '%'.$search.'%')
+                ->orWhere('location', 'like', '%'.$search.'%'));
+        }
+        if (! empty($filters['block'])) {
+            $query->where('block', $filters['block']);
+        }
+        if (($filters['status'] ?? null) === 'unknown') {
+            $query->whereDoesntHave('latestReading');
+        } elseif (($filters['status'] ?? null) === 'deficient') {
+            $this->applyReadingViolationFilter($query, $thresholds, true);
+        } elseif (($filters['status'] ?? null) === 'optimal') {
+            $this->applyReadingViolationFilter($query, $thresholds, false);
+        } elseif (($filters['status'] ?? null) === 'alert') {
+            $query->whereHas('alerts', fn (Builder $alerts) => $alerts->where('status', 'active'));
+        }
+
+        $polybags = $query->paginate(10)->withQueryString();
+        foreach ($polybags as $polybag) {
+            $evaluation = $polybag->latestReading
+                ? $this->evaluator->evaluate($polybag->latestReading, $thresholds)
+                : ['status' => 'unknown'];
+            $polybag->setAttribute('web_status', $evaluation['status']);
+            $polybag->setAttribute('active_alert_count', $polybag->alerts->count());
+            $polybag->setAttribute('highest_alert_severity', $this->highestAlertSeverity($polybag->alerts));
+            $polybag->setAttribute('seven_day_readings', $polybag->readings
+                ->filter(fn (SensorReading $reading) => $reading->recorded_at->gte(now()->subDays(7)))
+                ->sortBy('recorded_at')
+                ->values());
+        }
+
+        $webSummary = $this->summary->summary()['web'];
 
         return view('pages.polybag', $this->layoutData('Lahan & Polybag') + [
-            'polybags' => $this->paginate($polybags, $request),
-            'query' => $query,
-            'search' => $query,
-            'block' => $block,
-            'totalSensors' => 120,
-            'onlineSensors' => 118,
+            'polybags' => $polybags,
+            'query' => $filters['q'] ?? '',
+            'block' => $filters['block'] ?? '',
+            'status' => $filters['status'] ?? '',
+            'blocks' => Polybag::query()->select('block')->distinct()->orderBy('block')->pluck('block'),
+            'summary' => $webSummary,
+            'thresholds' => $thresholds,
+            'alerts' => Alert::query()
+                ->with('polybag:id,code')
+                ->where('status', 'active')
+                ->when(! empty($filters['severity']), fn (Builder $alerts) => $alerts->where('severity', $filters['severity']))
+                ->latest()
+                ->paginate(10, ['*'], 'alerts_page')
+                ->withQueryString(),
+            'alertSeverity' => $filters['severity'] ?? '',
+            'devices' => $request->user()->role === 'admin'
+                ? Device::query()->with('polybag:id,code')->orderBy('name')->get()
+                : collect(),
+            'devicePolybags' => $request->user()->role === 'admin'
+                ? Polybag::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'block'])
+                : collect(),
+            'newDeviceKey' => session('newDeviceKey'),
         ]);
+    }
+
+    public function storePolybag(StorePolybagRequest $request): RedirectResponse
+    {
+        $values = $request->validated();
+        $code = $values['code'];
+        Polybag::query()->create([
+            'code' => $code,
+            'block' => $values['block'],
+            'location' => $values['location'] ?? null,
+            'is_active' => true,
+        ]);
+
+        return redirect()->route('polybags.index')->with('status', "Pot {$code} berhasil ditambahkan.");
+    }
+
+    public function updatePolybag(UpdatePolybagRequest $request, Polybag $polybag): RedirectResponse
+    {
+        $polybag->update($request->validated());
+
+        return redirect()->route('polybags.index')->with('status', 'Data pot berhasil diperbarui.');
+    }
+
+    public function deletePolybag(Polybag $polybag): RedirectResponse
+    {
+        $this->authorize('delete', $polybag);
+        if ($polybag->readings()->exists() || $polybag->diagnoses()->exists()) {
+            return back()
+                ->withErrors(['delete' => 'Pot memiliki riwayat pembacaan atau diagnosis dan tidak dapat dihapus. Nonaktifkan pot sebagai gantinya.'])
+                ->withInput(['_form' => 'delete-polybag', 'polybag_id' => $polybag->id]);
+        }
+        if ($polybag->ripenessScans()->exists()) {
+            return back()
+                ->withErrors(['delete' => 'Pot memiliki riwayat pemindaian kematangan dan tidak dapat dihapus. Nonaktifkan pot sebagai gantinya.'])
+                ->withInput(['_form' => 'delete-polybag', 'polybag_id' => $polybag->id]);
+        }
+
+        $polybag->delete();
+
+        return redirect()->route('polybags.index')->with('status', 'Pot berhasil dihapus.');
+    }
+
+    public function resolveAlert(Request $request, Alert $alert): RedirectResponse
+    {
+        $this->authorize('resolve', $alert);
+
+        if ($alert->status === 'active') {
+            $alert->update([
+                'status' => 'resolved',
+                'resolved_at' => now(),
+                'resolved_by' => $request->user()->id,
+            ]);
+        }
+
+        return redirect()->route('polybags.index', ['severity' => $request->input('severity')])
+            ->with('status', 'Peringatan ditandai selesai.');
     }
 
     public function diagnosis(Request $request): View
     {
-        $query = (string) $request->query('q', '');
-        $filter = (string) $request->query('filter', 'Semua');
-        $scans = array_values(array_filter($this->data->scans(), function (array $scan) use ($query, $filter): bool {
-            $matchesFilter = match ($filter) {
-                'Daun' => $scan['type'] === 'Daun',
-                'Buah' => $scan['type'] === 'Buah',
-                'Jamur' => $scan['danger'],
-                default => true,
-            };
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'type' => ['nullable', 'string', 'max:10'],
+            'polybag_id' => ['nullable', 'integer', 'exists:polybags,id'],
+        ]);
+        $query = Diagnosis::query()
+            ->with(['polybag:id,code', 'kategori:id,nama_kategori'])
+            ->latest('scanned_at');
 
-            return $matchesFilter
-                && ($query === '' || str_contains(strtolower($scan['label'].' '.$scan['pot']), strtolower($query)));
-        }));
+        if (! empty($filters['q'])) {
+            $search = $filters['q'];
+            $query->where(fn (Builder $builder) => $builder
+                ->where('label', 'like', '%'.$search.'%')
+                ->orWhereHas('polybag', fn (Builder $polybag) => $polybag->where('code', 'like', '%'.$search.'%')));
+        }
+        if (! empty($filters['type'])) {
+            $query->where('type', $filters['type']);
+        }
+        if (! empty($filters['polybag_id'])) {
+            $query->where('polybag_id', $filters['polybag_id']);
+        }
+
+        $ripenessQuery = RipenessScan::query()
+            ->with('polybag:id,code')
+            ->latest('scanned_at');
+        if (! empty($filters['q'])) {
+            $search = $filters['q'];
+            $ripenessQuery->whereHas('polybag', fn (Builder $polybag) => $polybag
+                ->where('code', 'like', '%'.$search.'%'));
+        }
+        if (! empty($filters['polybag_id'])) {
+            $ripenessQuery->where('polybag_id', $filters['polybag_id']);
+        }
 
         return view('pages.diagnosis', $this->layoutData('Riwayat Diagnosis AI') + [
-            'scans' => $this->paginate($scans, $request, 6),
-            'query' => $query,
-            'filter' => $filter,
-            'today' => Carbon::now()->locale('id')->translatedFormat('j M Y'),
-            'scanCounts' => [
-                'Semua' => 38,
-                'Daun' => 26,
-                'Buah' => 12,
-                'Jamur' => 5,
-            ],
+            'scans' => $query->paginate(10)->withQueryString(),
+            'ripenessScans' => $ripenessQuery->paginate(10, ['*'], 'ripeness_page')->withQueryString(),
+            'query' => $filters['q'] ?? '',
+            'type' => $filters['type'] ?? '',
+            'polybagId' => $filters['polybag_id'] ?? '',
+            'polybags' => Polybag::query()->orderBy('code')->get(['id', 'code']),
+            'typeOptions' => Diagnosis::query()->whereNotNull('type')->distinct()->orderBy('type')->pluck('type'),
         ]);
     }
 
-    public function alerts(): View
+    public function thresholds(): View
     {
-        $alerts = array_map(static function (array $alert): array {
-            $alert['done'] = false;
+        $thresholds = Threshold::query()->get()->keyBy('key');
 
-            return $alert;
-        }, $this->data->alerts());
-
-        return view('pages.alerts', $this->layoutData('Early Warning & Alerts') + [
-            'alerts' => $alerts,
-            'openCount' => $this->data->activeAlertCount(),
-        ]);
-    }
-
-    public function thresholds(Request $request): View
-    {
         return view('pages.thresholds', $this->layoutData('Konfigurasi Threshold') + [
-            'values' => $request->session()->get('dummy.thresholds', $this->data->thresholds()),
+            'values' => [
+                'humidity' => $thresholds['humidity_max']?->value,
+                'water' => $thresholds['soil_moisture_min']?->value,
+                'n' => $thresholds['nitrogen_min']?->value,
+                'p' => $thresholds['phosphorus_min']?->value,
+                'k' => $thresholds['potassium_min']?->value,
+            ],
+            'updatedAt' => $thresholds->max('updated_at'),
         ]);
     }
 
-    public function saveThresholds(Request $request): RedirectResponse
+    public function saveThresholds(UpdateWebThresholdsRequest $request): RedirectResponse
     {
-        $values = $request->validate([
-            'humidity' => ['required', 'numeric', 'between:0,100'],
-            'water' => ['required', 'numeric', 'between:0,100'],
-            'n' => ['required', 'numeric', 'min:0', 'max:10000'],
-            'p' => ['required', 'numeric', 'min:0', 'max:10000'],
-            'k' => ['required', 'numeric', 'min:0', 'max:10000'],
-        ], [
-            '*.required' => 'Nilai ambang wajib diisi.',
-            '*.numeric' => 'Nilai ambang harus berupa angka.',
-            '*.between' => 'Nilai harus berada antara :min dan :max.',
-            '*.min' => 'Nilai minimum adalah :min.',
-            '*.max' => 'Nilai maksimum adalah :max.',
-        ]);
-
-        $request->session()->put('dummy.thresholds', $values);
+        $keys = [
+            'humidity' => 'humidity_max',
+            'water' => 'soil_moisture_min',
+            'n' => 'nitrogen_min',
+            'p' => 'phosphorus_min',
+            'k' => 'potassium_min',
+        ];
+        foreach ($request->validated() as $input => $value) {
+            Threshold::query()->where('key', $keys[$input])->update(['value' => $value]);
+        }
 
         return back()->with('status', 'Pengaturan berhasil diperbarui.');
     }
@@ -217,29 +355,75 @@ class ManagementController extends Controller
         return redirect()->route('users.index')->with('status', 'Pengguna berhasil dihapus.');
     }
 
+    private function applyReadingViolationFilter(Builder $query, array $thresholds, bool $violating): void
+    {
+        $limits = [
+            'soil_moisture' => $thresholds['soil_moisture_min'] ?? null,
+            'nitrogen' => $thresholds['nitrogen_min'] ?? null,
+            'phosphorus' => $thresholds['phosphorus_min'] ?? null,
+            'potassium' => $thresholds['potassium_min'] ?? null,
+        ];
+        $limits = array_filter($limits, static fn ($value) => $value !== null);
+        if ($limits === []) {
+            if ($violating) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereHas('latestReading');
+            }
+
+            return;
+        }
+
+        $query->whereHas('latestReading', function (Builder $reading) use ($limits, $violating): void {
+            if ($violating) {
+                $reading->where(function (Builder $conditions) use ($limits): void {
+                    foreach ($limits as $column => $limit) {
+                        if ($limit !== null) {
+                            $conditions->orWhere($column, '<', $limit);
+                        }
+                    }
+                });
+            } else {
+                foreach ($limits as $column => $limit) {
+                    if ($limit !== null) {
+                        $reading->where($column, '>=', $limit);
+                    }
+                }
+            }
+        });
+        if (! $violating) {
+            $query->whereDoesntHave('latestReading', function (Builder $reading) use ($limits): void {
+                $reading->where(function (Builder $conditions) use ($limits): void {
+                    foreach ($limits as $column => $limit) {
+                        if ($limit !== null) {
+                            $conditions->orWhere($column, '<', $limit);
+                        }
+                    }
+                });
+            });
+        }
+    }
+
+    private function highestAlertSeverity($alerts): ?string
+    {
+        $rank = ['critical' => 3, 'warning' => 2, 'info' => 1];
+
+        return $alerts->sortByDesc(fn (Alert $alert) => $rank[$alert->severity] ?? 0)->first()?->severity;
+    }
+
     private function layoutData(string $title): array
     {
+        $summary = $this->summary->summary()['web'];
+
         return [
             'title' => $title,
             'breadcrumb' => $title,
             'search' => '',
-            'activeAlerts' => $this->data->activeAlertCount(),
-            'systemStatus' => 'Sistem beroperasi normal',
-            'lastSync' => '10:54 WIB',
+            'systemStatus' => $summary['alerts_by_severity']['critical'] > 0
+                ? 'Ada peringatan kritis aktif'
+                : 'Status berdasarkan data terbaru',
+            'lastSync' => $summary['updated_at']?->timezone(config('app.timezone'))->format('d M Y H:i')
+                ?? 'Belum ada data',
         ];
-    }
-
-    private function paginate(array $items, Request $request, int $perPage = 5): LengthAwarePaginator
-    {
-        $page = LengthAwarePaginator::resolveCurrentPage();
-        $slice = array_slice($items, ($page - 1) * $perPage, $perPage);
-
-        return new LengthAwarePaginator(
-            $slice,
-            count($items),
-            $perPage,
-            $page,
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
     }
 }

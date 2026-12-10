@@ -18,7 +18,7 @@ class UpdateDiagnosisRequest extends ApiFormRequest
             'kategori_id' => ['sometimes', 'nullable', 'integer', 'exists:kategori,id'],
             'type' => ['sometimes', 'required', Rule::in(['leaf', 'fruit'])],
             'label' => ['sometimes', 'required', 'string', 'max:255'],
-            'confidence' => ['sometimes', 'required', 'numeric', 'between:0,100'],
+            'confidence' => ['sometimes', 'nullable', 'numeric', 'between:0,100'],
             'severity' => ['sometimes', 'required', Rule::in(['ok', 'watch', 'action'])],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'image' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],

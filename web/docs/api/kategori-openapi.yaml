@@ -225,11 +225,14 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
-              required: [type, label, confidence, severity, scanned_at]
+              required: [type, label, severity, scanned_at]
               properties:
+                polybag_id:
+                  type: integer
+                  nullable: true
                 kategori_id:
                   type: integer
                   nullable: true
@@ -242,9 +245,17 @@ paths:
                   type: number
                   minimum: 0
                   maximum: 100
+                  nullable: true
                 severity:
                   type: string
                   enum: [ok, watch, action]
+                notes:
+                  type: string
+                  nullable: true
+                image:
+                  type: string
+                  format: binary
+                  nullable: true
                 scanned_at:
                   type: string
                   format: date-time
@@ -285,6 +296,7 @@ paths:
                   type: number
                   minimum: 0
                   maximum: 100
+                  nullable: true
                 severity:
                   type: string
                   enum: [ok, watch, action]
@@ -336,6 +348,7 @@ paths:
                   type: number
                   minimum: 0
                   maximum: 100
+                  nullable: true
                 severity:
                   type: string
                   enum: [ok, watch, action]

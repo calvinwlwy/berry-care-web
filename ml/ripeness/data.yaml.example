@@ -1,0 +1,6 @@
+# Template saja. Ganti path dan nama kelas dari dataset yang benar-benar dipilih.
+path: TODO_DATASET_ROOT
+train: train/images
+val: valid/images
+names:
+  0: TODO_CLASS_0

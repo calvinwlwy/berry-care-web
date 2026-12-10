@@ -67,7 +67,7 @@
                         </div>
 
                         <x-button type="submit" class="w-full">
-                            Masuk ke Dashboard
+                            Masuk
                             <x-icon name="chevron" size="16"/>
                         </x-button>
                     </form>

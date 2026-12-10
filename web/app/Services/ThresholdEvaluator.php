@@ -14,9 +14,9 @@ class ThresholdEvaluator
     /**
      * @return array{status: string, violations: array<int, array{key: string, value: float, threshold: float, label: string}>}
      */
-    public function evaluate(SensorReading $reading): array
+    public function evaluate(SensorReading $reading, ?array $thresholds = null): array
     {
-        $thresholds = $this->thresholdValues();
+        $thresholds ??= $this->thresholdValues();
         $fields = [
             'soil_moisture' => ['soil_moisture_min', 'Kadar air tanah'],
             'nitrogen' => ['nitrogen_min', 'Nitrogen'],
@@ -27,6 +27,9 @@ class ThresholdEvaluator
 
         foreach ($fields as $field => [$key, $label]) {
             $limit = $thresholds[$key] ?? null;
+            if ($reading->{$field} === null) {
+                continue;
+            }
             if ($limit !== null && (float) $reading->{$field} < $limit) {
                 $violations[] = [
                     'key' => $key,
@@ -56,6 +59,10 @@ class ThresholdEvaluator
 
         DB::transaction(function () use ($reading, $violatingKeys, $labels, $evaluation): void {
             foreach ($labels as $key => $type) {
+                if ($key === 'soil_moisture_min' && $reading->soil_moisture === null) {
+                    continue;
+                }
+
                 $active = Alert::query()
                     ->where('source', 'system')
                     ->where('status', 'active')

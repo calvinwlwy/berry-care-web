@@ -16,6 +16,7 @@ Homestead.yaml
 npm-debug.log
 yarn-error.log
 /auth.json
+docs/perangkat/esp32-contoh/secrets.h
 /.fleet
 /.idea
 /.nova

@@ -17,15 +17,13 @@ stroberi Haifresh Lembang. API dipakai oleh aplikasi Flutter dan dashboard.
    php artisan key:generate
    php artisan migrate
    php artisan db:seed --class=AdminUserSeeder
-   php artisan db:seed --class=BerryCareDemoSeeder
    php artisan storage:link
    php artisan serve
    ```
 
-   Migrasi domain menambahkan tabel baru dan ambang batas bawaan; migrasi
-   tidak menghapus atau membangun ulang tabel `users`. Seeder demo dapat
-   dijalankan berulang dan tidak dipanggil otomatis oleh `DatabaseSeeder`.
-   `storage:link` membuat foto diagnosis di disk public dapat diakses.
+   Migrasi domain menambahkan tabel dan ambang batas bawaan tanpa
+   membangun ulang tabel `users`. `storage:link` membuat foto diagnosis di
+   disk public dapat diakses.
 4. Jalankan `npm install` dan `npm run build` bila akan memakai dashboard
    Blade. Untuk tes backend gunakan:
 
@@ -70,11 +68,67 @@ Dokumentasi dan pengujian:
 - Postman: `docs/postman/Berry_Care_Kategori_API.postman_collection.json`
 - Tes kategori: `php artisan test --filter=KategoriApiTest`
 
-## Tentang data demo
+## Dashboard web dan data operasional
 
-Dashboard Blade lama masih memakai service data contoh. API domain yang
-baru membaca dan menulis tabel polybag, sensor, iklim, diagnosis, peringatan,
-dan ambang batas. `BerryCareDemoSeeder` menambahkan contoh untuk API.
+Dashboard, halaman Lahan & Polybag, Riwayat Diagnosis AI, dan konfigurasi
+threshold membaca data tersimpan. Mulai mengisi sistem dengan menambahkan
+pot beserta blok dari Lahan & Polybag, lalu daftarkan perangkat ESP32 melalui
+tombol **Perangkat**. Pembacaan NPK dan DHT22 diterima otomatis lewat
+`POST /api/device/readings`; sensor tidak dicatat manual melalui web.
+Peringatan dibuat oleh evaluator threshold ketika pembacaan disimpan; daftar
+blok berasal dari kolom `polybags.block`.
+
+Route lama `/alerts` mengalihkan pengguna secara permanen ke Lahan & Polybag;
+panel Peringatan Aktif ada pada halaman tersebut. Daftar diagnosis hanya
+menampilkan hasil yang tersimpan melalui API.
+
+Estimasi kematangan disimpan terpisah dari diagnosis melalui
+`POST /api/ripeness-scans` dan ditampilkan pada riwayat pot serta ringkasan
+dashboard dan halaman Riwayat Diagnosis AI. Jalankan `php artisan migrate`
+untuk membuat tabel pemindaian.
+Nama kelas tidak ditetapkan backend; aplikasi menyimpan kelas yang benar-benar
+dihasilkan model atau dimasukkan operator. Saat model tidak mendeteksi objek,
+hasil dapat disimpan dengan `counts` kosong dan `detections` kosong.
+Ringkasan menghitung pemindaian terakhir setiap pot aktif dalam tujuh hari
+terakhir.
+
+### Perangkat ESP32
+
+Jalankan `php artisan migrate` untuk membuat tabel perangkat dan mengizinkan
+moisture tanah kosong. Admin membuat perangkat di Lahan & Polybag dan
+menyimpan kunci yang ditampilkan satu kali. Perangkat mengirim
+`X-Device-Key`; kunci hanya disimpan dalam bentuk hash di database.
+Panduan payload, contoh Postman, serta contoh ESP32 tersedia di
+`docs/perangkat/`. Endpoint lama `POST /api/climate` dan
+`POST /api/polybags/{polybag}/readings` tetap tersedia bagi admin melalui
+Bearer token Sanctum; petani mendapat 403.
+
+### Tinjau data demo lama
+
+Seeder demo sudah dihapus dan tidak dijalankan otomatis. Untuk meninjau
+baris yang mungkin berasal dari seeder lama atau pengujian Postman, jalankan
+dry-run berikut dari `web/`:
+
+```powershell
+php artisan app:hapus-data-demo
+```
+
+Perintah hanya menampilkan kandidat secara default. Kandidat pot mencakup
+kode lama `POT-01` sampai `POT-08` serta awalan `POT-PM-` dan `POT-CRUD-`;
+perintah juga merinci jumlah pembacaan, diagnosis, peringatan terkait,
+peringatan demo kebun, dan pembacaan iklim demo yang cocok. Tinjau daftar
+terlebih dahulu: perintah tidak dapat membedakan pot riil yang kebetulan
+memakai kode lama dari data demo.
+
+Penghapusan tidak berjalan tanpa `--hapus` dan konfirmasi literal `YA`:
+
+```powershell
+php artisan app:hapus-data-demo --hapus
+```
+
+Perintah menolak environment production, tidak menyentuh `users`,
+`personal_access_tokens`, atau `thresholds`, dan menghapus data turunan
+untuk pot kandidat. Gunakan hanya setelah meninjau daftar dry-run.
 
 ## Keamanan dan produksi
 

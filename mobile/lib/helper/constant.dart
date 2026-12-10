@@ -32,6 +32,17 @@ const double space16 = 16;
 const double space20 = 20;
 const double space24 = 24;
 
+const double scanConfidenceThreshold = 0.70;
+const double scanIouThreshold = 0.45;
+const double ripenessConfidenceThreshold = 0.35;
+const double ripenessIouThreshold = 0.45;
+const Duration scanModelLoadTimeout = Duration(seconds: 30);
+const Duration scanInferenceTimeout = Duration(seconds: 30);
+const String scanModelAsset = 'assets/models/strawberry_yolo.tflite';
+const String scanModelName = 'strawberry_yolo.tflite';
+const String ripenessModelAsset = 'assets/models/strawberry_ripeness.tflite';
+const String ripenessModelName = 'strawberry_ripeness.tflite';
+
 String get apiUrl {
   const configuredApiUrl = String.fromEnvironment('API_URL');
   if (configuredApiUrl.trim().isNotEmpty) {

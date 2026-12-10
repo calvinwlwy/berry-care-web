@@ -1,145 +1,91 @@
-# Bukti laporan build backend Berry Care
+# Ringkasan implementasi backend dan dashboard Berry Care
 
-## A. Audit awal dan akhir
+## Audit sumber data sebelum perubahan
 
-| Butir | Status awal | Bukti awal | Status akhir | Bukti akhir |
-|---|---|---|---|---|
-| 1.1 Project backend siap | Sudah | Laravel 12 di `composer.json`; `php artisan route:list` berjalan | Sudah | Dependensi dan rute domain terdaftar |
-| 1.2 Struktur/config awal | Sebagian | README masih template Laravel; `.env.example` belum mengarahkan ke DB proyek | Sudah | README setup lokal, config MySQL example, struktur folder didokumentasikan |
-| 1.3 DB dan migrasi | Sebagian | Migrasi users, Sanctum, role dan google_id sudah dijalankan; domain belum ada | Sudah | Migrasi domain aditif menambah 6 tabel dan 5 threshold bawaan |
-| 2.1 API sesuai kebutuhan | Sebagian | Auth dan CRUD users saja | Sudah | API polybag, sensor, iklim, diagnosis, alert, threshold dan ringkasan |
-| 2.2 CRUD entitas inti | Belum | Tidak ada model/tabel domain atau route CRUD | Sudah | Polybag dan diagnosis CRUD; pembacaan append-only; alert dan threshold sesuai kontrak |
-| 2.3 Pengolahan data | Belum | Dashboard web menggunakan data dummy | Sudah | `ThresholdEvaluator` menghasilkan status dan menyinkronkan alert otomatis |
-| 2.4 Autentikasi | Sudah | Sanctum API; login/register/logout dan SSO Google | Sudah | Tetap dipertahankan, data pengguna sensitif tidak dimasukkan Resource domain |
-| 2.5 Otorisasi | Sebagian | CRUD user dibatasi admin, pembagian role domain belum ada | Sudah | Policy untuk admin/petani per entitas |
-| 2.6 Endpoint dan respons teruji | Sebagian | route:list menunjukkan 25 route; baseline 97 lulus, 1 gagal karena assertion sapaan dashboard yang usang | Sudah | Feature tests domain dan seluruh suite lulus; response JSON 401/403/404/422 diverifikasi |
+| Area | Sumber sebelumnya | Kekurangan |
+|---|---|---|
+| Dashboard | `DummyDataService`, array angka tetap, waktu contoh | Statistik dan aktivitas tidak mencerminkan database |
+| Lahan & Polybag | Array pot, blok tetap A/B/C, pembacaan dan grafik contoh | Tidak dapat mengelola pot atau mencatat pembacaan nyata |
+| Early Warning & Alerts | Data service dan perubahan status di Alpine.js | Penyelesaian peringatan hanya lokal browser |
+| Riwayat Diagnosis AI | Diagnosis dan foto Unsplash dari service | Bukan data dari tabel `diagnoses` |
+| Konfigurasi Threshold | Nilai service/session dan tanggal statis | Tidak menggunakan tabel `thresholds` |
+| Seeder | `BerryCareDemoSeeder` | Menambahkan data demo ke database kerja |
 
-Catatan audit: kegagalan tes dashboard awal adalah ekspektasi teks lama di
-`DashboardTest`; assertion diselaraskan dengan sapaan yang sudah ada pada
-dashboard, tanpa mengubah tampilan. Tes awal dijalankan dengan database
-testing in-memory.
+## Implementasi setelah perubahan
 
-## B. File
+- Dashboard dan `/api/dashboard/summary` memakai `DashboardSummaryService`.
+  Statistik dihitung dari polybag, pembacaan, alert, diagnosis, climate
+  readings, serta threshold database.
+- Panel Early Warning berada pada halaman Lahan & Polybag; aksi selesai
+  memperbarui alert di database. `/alerts` memberi redirect permanen 301.
+- Pot dapat ditambah dengan nomor 1–999 dan blok dinamis, diubah, dinonaktifkan,
+  dan dihapus hanya tanpa riwayat. Endpoint `GET /api/blocks` memberikan blok
+  unik beserta jumlah pot. API polybag menerima `code` lama atau `number`
+  baru, dan respons pembuatan memuat ulang default `is_active`.
+- Form web untuk pembacaan sensor dan iklim memakai `ThresholdEvaluator`;
+  peringatan dibuat atau diselesaikan berdasarkan pembacaan yang disimpan.
+- Riwayat diagnosis dan ambang batas dibaca dari database. Foto diagnosis
+  memakai host request saat membentuk URL, bukan host statis `APP_URL`.
+- `DummyDataService`, view alerts terpisah, dan `BerryCareDemoSeeder` dihapus.
+  Threshold bawaan tetap dibuat oleh migrasi domain, sementara `DatabaseSeeder`
+  tetap hanya menjalankan seeder admin.
 
-File yang dibuat/diubah dapat dilihat melalui `git status --short` pada
-workspace. Perubahan mencakup model, factory, policy, Form Request,
-Resource, controller API, service evaluator, migrasi domain, seeder demo,
-route, exception handler API, rate limiter, feature test, README, dan
-dokumentasi.
+## Data yang dahulu dibuat seeder demo
 
-## C. Cara menjalankan
+Seeder lama membuat pot `POT-01`–`POT-08` (blok A/B/C), 16 pembacaan sensor,
+3 pembacaan iklim, 3 diagnosis, dan 2 alert manual. Threshold bawaan
+ditanamkan oleh migrasi, bukan seeder demo. Seeder juga dapat membuat
+`operator.demo@berrycare.test` hanya bila belum ada pengguna; cleanup sengaja
+tidak menyentuh tabel pengguna atau token.
 
-Dari folder `web/`, siapkan database MySQL `berry_care_web`, salin
-`.env.example` menjadi `.env` lalu isi pengaturan lokal secara privat.
-Jalankan:
+Perintah cleanup menarget kode pot tersebut dan awalan `POT-PM-` serta
+`POT-CRUD-`, lalu memperlihatkan daftar beserta hitungan relasi. Karena
+database tidak menyimpan penanda asal data, periksa dry-run untuk memastikan
+pot dengan kode lama bukan data operasional sebelum memberi konfirmasi.
 
 ```powershell
-composer install
-php artisan key:generate
-php artisan migrate
-php artisan db:seed --class=AdminUserSeeder
-php artisan db:seed --class=BerryCareDemoSeeder
-php artisan storage:link
-php artisan serve
+php artisan app:hapus-data-demo
+php artisan app:hapus-data-demo --hapus
 ```
 
-Validasi dan dokumentasi:
+Perintah kedua meminta teks persis `YA`; perintah menolak production dan
+tidak pernah menghapus `users`, `personal_access_tokens`, atau `thresholds`.
+Asisten tidak menjalankan perintah cleanup.
+
+## Validasi yang dijalankan
 
 ```powershell
 php artisan route:list
 php artisan test
-vendor\bin\pint --test
+npm run build
 ```
 
-Impor `docs/postman/Berry_Care_Backend_API.postman_collection.json`, isi
-`baseUrl`, `adminEmail`, dan `adminPassword` dengan nilai lokal, lalu jalankan
-sepuluh folder secara berurutan. Delapan folder pertama adalah skenario bukti
-screenshot; folder kesembilan dan kesepuluh menjalankan CRUD polybag dan
-diagnosis (Read daftar, Create, Read detail, Update, Delete). Folder pertama
-membuat akun petani dan polybag uji sebagai prasyarat. Pilih file JPG/PNG
-pada request diagnosis screenshot yang opsional.
+Suite lulus dengan 135 tes dan 1.113 assertion. `vendor\bin\pint --test`
+dijalankan pada semua file PHP yang berubah untuk pekerjaan ini dan lulus.
+Pemeriksaan Pint seluruh repo masih menemukan format lama pada file PHP lain
+yang tidak diubah oleh pekerjaan ini; file tersebut sengaja tidak disentuh.
 
-Request CRUD menghapus kembali polybag dan diagnosis CRUD yang dibuatnya.
-Akun petani dan polybag prasyarat, pembacaan sensor append-only, serta alert
-hasil evaluasi tetap tersimpan; diagnosis dari skenario screenshot juga tetap
-ada jika request opsional itu dijalankan. Gunakan database pengujian/disposable
-bila tidak ingin menyimpan data demonstrasi.
+Feature tests mencakup sumber data halaman, redirect lama, CRUD pot dan
+normalisasi kode/blok, konflik hapus pot ber-riwayat, endpoint blocks,
+pembacaan yang memicu alert, CRUD diagnosis/threshold API, serta dry-run,
+konfirmasi, dan penolakan production pada command cleanup.
 
-## D. Bukti untuk presentasi/laporan
+## Kontrak API tambahan
 
-### Bagian 1 — Persiapan project
+- `GET /api/blocks` (authenticated): `data` berisi `block` dan
+  `polybags_count`.
+- `POST /api/polybags` menerima `number` 1–999 selain `code` yang sudah ada.
+- Penghapusan polybag yang sudah mempunyai pembacaan atau diagnosis
+  mengembalikan HTTP 409; kontrak endpoint API yang sudah dipakai aplikasi
+  mobile selain perilaku konflik tersebut tetap dipertahankan.
 
-**Screenshot**
+## Keterbatasan yang disengaja
 
-1. **Wajib — daftar route.** Jalankan `php artisan route:list --path=api`
-   dari `web/`; foto terminal yang menampilkan auth dan kelompok endpoint
-   Berry Care.
-2. **Wajib — struktur dan dependensi.** Tampilkan `composer.json` pada
-   bagian `require` dan Explorer VS Code pada folder `app/`, `routes/`,
-   `database/`, serta `tests/`.
-3. **Opsional — migrasi.** Jalankan `php artisan migrate:status`; foto
-   daftar migrasi tanpa membuka `.env`.
-
-**Kode**
-
-1. **Wajib —** `web/database/migrations/2026_11_12_000000_create_berry_care_domain_tables.php`,
-   bagian `up()`: menunjukkan tabel sensor dan FK tanpa mengganti tabel
-   akun yang sudah ada.
-2. **Wajib —** `web/routes/api.php`, grup `auth:sanctum` dan `throttle:api`:
-   membuktikan kontrak rute dan perlindungan endpoint domain.
-3. **Opsional —** `web/README.md`, bagian “Persiapan project lokal”:
-   membuktikan petunjuk setup dari awal.
-
-### Bagian 2 — Implementasi backend
-
-**Postman collection:** [Berry_Care_Backend_API.postman_collection.json](./postman/Berry_Care_Backend_API.postman_collection.json).
-Collection ini memuat delapan skenario screenshot Bagian 2 dan dua folder
-tambahan untuk uji CRUD penuh polybag dan diagnosis. Beberapa skenario memuat
-request persiapan/prasyarat untuk mendapatkan token atau menyiapkan data.
-
-**Screenshot**
-
-1. **Wajib — akses petani.** Di Postman, login petani lalu GET
-   `/api/polybags`; foto status 200 dan daftar/polybag berhalaman.
-2. **Wajib — otorisasi admin.** Dengan token petani POST `/api/polybags`;
-   foto status 403 dan `Akses ditolak.`.
-3. **Wajib — validasi.** POST pembacaan dengan `soil_moisture: 101`; foto
-   status 422 dan detail `errors`.
-4. **Wajib — pengolahan data.** POST pembacaan di bawah threshold; foto
-   response pembacaan dan GET `/api/alerts?status=active` yang menunjukkan
-   alert system terkait.
-5. **Wajib — auto-resolve.** POST pembacaan normal untuk polybag yang sama,
-   kemudian foto alert sebelumnya berstatus resolved.
-6. **Wajib — ringkasan dashboard API.** GET `/api/dashboard/summary`; foto
-   jumlah status, severity alert, iklim terbaru, diagnosis dan rerata 7 hari.
-7. **Opsional — diagnosis/foto.** POST `/api/diagnoses` dengan foto JPG/PNG
-   kurang dari 5 MB; foto response `image_path`/`image_url`.
-8. **Opsional — tanpa token.** GET `/api/thresholds` tanpa Authorization;
-   foto status 401 dan JSON.
-
-**Kode**
-
-1. **Wajib —** `web/app/Services/ThresholdEvaluator.php`, `evaluate()` dan
-   `synchronizeReadingAlerts()`: menjelaskan pengolahan nilai sensor dan
-   deduplikasi/penyelesaian alert.
-2. **Wajib —** `web/app/Policies/PolybagPolicy.php` dan policy entitas lain,
-   method `create/update/delete`: membuktikan hak admin/petani.
-3. **Wajib —** `web/app/Http/Controllers/Api/SensorReadingController.php`,
-   `store()`: menunjukkan transaksi penyimpanan dan pemanggilan evaluator.
-4. **Wajib —** `web/app/Http/Controllers/Api/DashboardSummaryController.php`,
-   `__invoke()`: menunjukkan ringkasan operasional kebun.
-5. **Opsional —** `web/app/Http/Requests/Api/StoreDiagnosisRequest.php`,
-   `rules()`: menunjukkan batas ukuran dan tipe file.
-6. **Opsional —** `web/tests/Feature/BerryCareApiTest.php`: pilih tes evaluasi
-   threshold, otorisasi dan ringkasan untuk membuktikan perilaku teruji.
-
-### Keterbatasan
-
-- Dashboard Blade lama masih memakai `DummyDataService`; endpoint API domain
-  sudah memakai database, tetapi belum dihubungkan ke tampilan web.
-- Foto disimpan pada disk public lokal; deployment perlu mengatur persistent
-  storage/backup dan menjalankan `php artisan storage:link`.
-- Pembacaan sensor dan iklim tidak menyediakan endpoint edit/hapus sesuai
-  kebijakan append-only; pembacaan iklim yang dikirim Postman tetap tersimpan.
-- Data demo tidak menggantikan integrasi sensor IoT atau model inferensi AI;
-  pembacaan dan hasil diagnosis saat ini dikirim sebagai payload API.
+- Belum ada koneksi perangkat sensor IoT atau inferensi model AI; pembacaan
+  dan hasil diagnosis tetap datang dari endpoint atau input manual yang
+  tersedia.
+- Identifikasi data lama menggunakan kode dan nilai/timestamp tertentu karena
+  baris lama tidak mempunyai penanda bahwa ia dibuat oleh seeder. Perintah
+  karena itu dry-run secara default dan membutuhkan konfirmasi eksplisit.
+- Akun demo yang mungkin pernah dibuat oleh seeder lama tidak dibersihkan,
+  sesuai perlindungan tabel `users` dan `personal_access_tokens`.

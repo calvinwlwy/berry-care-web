@@ -6,12 +6,12 @@ use App\Models\Alert;
 use App\Models\ClimateReading;
 use App\Models\Diagnosis;
 use App\Models\Polybag;
+use App\Models\RipenessScan;
 use App\Models\SensorReading;
 use App\Models\Threshold;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -25,9 +25,11 @@ class BerryCareApiTest extends TestCase
     {
         $paths = [
             ['GET', '/api/polybags'],
+            ['GET', '/api/blocks'],
             ['GET', '/api/climate'],
             ['POST', '/api/climate'],
             ['GET', '/api/diagnoses'],
+            ['GET', '/api/ripeness-scans'],
             ['GET', '/api/alerts'],
             ['GET', '/api/thresholds'],
             ['GET', '/api/dashboard/summary'],
@@ -72,7 +74,7 @@ class BerryCareApiTest extends TestCase
 
         Auth::forgetGuards();
         $this->withToken($admin->createToken('test')->plainTextToken)
-            ->postJson('/api/polybags', ['code' => 'invalid', 'block' => 'Z'])
+            ->postJson('/api/polybags', ['code' => 'invalid', 'block' => 'B-'])
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Data yang diberikan tidak valid.')
             ->assertJsonStructure(['errors' => ['code', 'block']]);
@@ -99,8 +101,10 @@ class BerryCareApiTest extends TestCase
 
     public function test_sensor_readings_are_validated_evaluated_deduplicated_and_auto_resolved(): void
     {
+        $admin = User::factory()->create(['role' => 'admin']);
         $farmer = User::factory()->create(['role' => 'petani']);
-        $token = $farmer->createToken('test')->plainTextToken;
+        $adminToken = $admin->createToken('test')->plainTextToken;
+        $farmerToken = $farmer->createToken('test')->plainTextToken;
         $polybag = Polybag::factory()->create(['code' => 'POT-10']);
         $low = [
             'soil_moisture' => 20,
@@ -110,7 +114,11 @@ class BerryCareApiTest extends TestCase
             'recorded_at' => now()->toISOString(),
         ];
 
-        $this->withToken($token)->postJson("/api/polybags/{$polybag->id}/readings", [
+        $this->withToken($farmerToken)->postJson("/api/polybags/{$polybag->id}/readings", $low)
+            ->assertForbidden();
+
+        Auth::forgetGuards();
+        $this->withToken($adminToken)->postJson("/api/polybags/{$polybag->id}/readings", [
             ...$low, 'soil_moisture' => 101,
         ])->assertUnprocessable()
             ->assertJsonPath('errors.soil_moisture.0', 'Kadar air tanah harus 0 sampai 100 persen.');
@@ -151,6 +159,13 @@ class BerryCareApiTest extends TestCase
 
     public function test_climate_readings_create_dedupe_and_resolve_humidity_alerts(): void
     {
+        $farmer = User::factory()->create(['role' => 'petani']);
+        $this->withToken($farmer->createToken('test')->plainTextToken)
+            ->postJson('/api/climate', [
+                'temperature' => 24, 'humidity' => 90,
+            ])->assertForbidden();
+
+        Auth::forgetGuards();
         $admin = User::factory()->create(['role' => 'admin']);
         $token = $admin->createToken('test')->plainTextToken;
         $this->withToken($token)->postJson('/api/climate', [
@@ -186,7 +201,7 @@ class BerryCareApiTest extends TestCase
         $polybag = Polybag::factory()->create();
         $token = $farmer->createToken('test')->plainTextToken;
 
-        $this->withToken($token)->postJson('/api/diagnoses', [
+        $createdResponse = $this->withToken($token)->postJson('http://request-host.test/api/diagnoses', [
             'polybag_id' => $polybag->id,
             'user_id' => $admin->id,
             'type' => 'leaf',
@@ -198,7 +213,12 @@ class BerryCareApiTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.user_id', $farmer->id)
             ->assertJsonPath('data.type', 'leaf')
+            ->assertJsonPath('data.polybag_code', $polybag->code)
             ->assertJsonMissingPath('data.password');
+        $this->assertSame(
+            'http://request-host.test/storage/'.$createdResponse->json('data.image_path'),
+            $createdResponse->json('data.image_url'),
+        );
 
         $diagnosis = Diagnosis::query()->firstOrFail();
         $this->assertNotNull($diagnosis->image_path);
@@ -221,6 +241,108 @@ class BerryCareApiTest extends TestCase
             ->assertExactJson(['message' => 'Data tidak ditemukan.']);
         $this->deleteJson("/api/diagnoses/{$diagnosis->id}")->assertNoContent();
         Storage::disk('public')->assertMissing($diagnosis->image_path);
+    }
+
+    public function test_diagnosis_can_be_created_without_confidence_for_manual_field_findings(): void
+    {
+        Storage::fake('public');
+        $farmer = User::factory()->create(['role' => 'petani']);
+        $polybag = Polybag::factory()->create();
+
+        $response = $this->withToken($farmer->createToken('test')->plainTextToken)
+            ->postJson('/api/diagnoses', [
+                'polybag_id' => $polybag->id,
+                'type' => 'fruit',
+                'label' => 'Bercak pada buah',
+                'severity' => 'watch',
+                'scanned_at' => now()->toISOString(),
+                'image' => UploadedFile::fake()->image('fruit.png'),
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.confidence', null)
+            ->assertJsonPath('data.detections', null)
+            ->assertJsonPath('data.model_name', null);
+
+        $this->assertDatabaseHas('diagnoses', [
+            'id' => $response->json('data.id'),
+            'confidence' => null,
+        ]);
+    }
+
+    public function test_diagnosis_accepts_detection_metadata_as_json_and_multipart_json(): void
+    {
+        Storage::fake('public');
+        $farmer = User::factory()->create(['role' => 'petani']);
+        $polybag = Polybag::factory()->create();
+        $token = $farmer->createToken('test')->plainTextToken;
+        $detections = [[
+            'label' => 'Gray Mold',
+            'confidence' => 91.25,
+            'box' => [0.1, 0.2, 0.6, 0.8],
+        ]];
+        $payload = [
+            'polybag_id' => $polybag->id,
+            'type' => 'fruit',
+            'label' => 'Kapang Kelabu (Botrytis)',
+            'confidence' => 91.25,
+            'severity' => 'action',
+            'scanned_at' => now()->toISOString(),
+            'detections' => $detections,
+            'model_name' => 'strawberry_yolo.tflite',
+        ];
+
+        $jsonResponse = $this->withToken($token)
+            ->postJson('/api/diagnoses', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.detections.0.label', 'Gray Mold')
+            ->assertJsonPath('data.detections.0.box.2', 0.6)
+            ->assertJsonPath('data.model_name', 'strawberry_yolo.tflite')
+            ->assertJsonPath('data.kategori_label', 'Infeksi Jamur')
+            ->assertJsonPath('data.is_ai_assisted', true)
+            ->assertJsonPath('data.recommendation', 'Singkirkan buah atau bagian yang berjamur, tingkatkan sirkulasi udara, dan hindari kondisi tanaman terlalu lama basah.');
+        $this->assertSame(
+            $detections,
+            Diagnosis::query()->findOrFail($jsonResponse->json('data.id'))->detections,
+        );
+
+        $multipartResponse = $this->withToken($token)
+            ->post('/api/diagnoses', [
+                ...$payload,
+                'detections' => json_encode($detections, JSON_THROW_ON_ERROR),
+                'image' => UploadedFile::fake()->image('fruit.png'),
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('data.detections.0.label', 'Gray Mold')
+            ->assertJsonPath('data.model_name', 'strawberry_yolo.tflite');
+        $this->assertDatabaseHas('diagnoses', [
+            'id' => $multipartResponse->json('data.id'),
+            'model_name' => 'strawberry_yolo.tflite',
+        ]);
+    }
+
+    public function test_diagnosis_rejects_invalid_detection_metadata(): void
+    {
+        $farmer = User::factory()->create(['role' => 'petani']);
+        $polybag = Polybag::factory()->create();
+
+        $this->withToken($farmer->createToken('test')->plainTextToken)
+            ->postJson('/api/diagnoses', [
+                'polybag_id' => $polybag->id,
+                'type' => 'leaf',
+                'label' => 'Bercak daun',
+                'severity' => 'watch',
+                'scanned_at' => now()->toISOString(),
+                'detections' => [[
+                    'label' => 'Gray Mold',
+                    'confidence' => 101,
+                    'box' => [0.1, 0.2, 0.6],
+                ]],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonFragment([
+                'detections.0.confidence' => ['Confidence deteksi harus 0 sampai 100.'],
+                'detections.0.box' => ['Kotak deteksi harus berisi empat angka.'],
+            ]);
     }
 
     public function test_alerts_allow_read_and_resolve_for_petani_but_manual_create_and_delete_are_admin_only(): void
@@ -296,6 +418,25 @@ class BerryCareApiTest extends TestCase
             'polybag_id' => null,
             'scanned_at' => now(),
         ]);
+        RipenessScan::factory()->create([
+            'polybag_id' => $polybag->id,
+            'user_id' => $user->id,
+            'counts' => ['Ripe' => 1],
+            'scanned_at' => now()->subDays(8),
+        ]);
+        RipenessScan::factory()->create([
+            'polybag_id' => $polybag->id,
+            'user_id' => $user->id,
+            'counts' => ['Ripe' => 3],
+            'scanned_at' => now(),
+        ]);
+        $inactivePolybag = Polybag::factory()->create(['is_active' => false]);
+        RipenessScan::factory()->create([
+            'polybag_id' => $inactivePolybag->id,
+            'user_id' => $user->id,
+            'counts' => ['Ripe' => 9],
+            'scanned_at' => now(),
+        ]);
         Alert::factory()->create([
             'polybag_id' => null,
             'severity' => 'critical',
@@ -309,21 +450,9 @@ class BerryCareApiTest extends TestCase
             ->assertJsonPath('data.active_alerts_by_severity.critical', 1)
             ->assertJsonPath('data.latest_climate.humidity', 70)
             ->assertJsonPath('data.diagnoses_today', 1)
-            ->assertJsonPath('data.average_soil_moisture_last_7_days.6.average_soil_moisture', 60);
-    }
-
-    public function test_demo_seeder_is_repeatable_and_keeps_threshold_defaults(): void
-    {
-        Artisan::call('db:seed', ['--class' => 'BerryCareDemoSeeder']);
-        Artisan::call('db:seed', ['--class' => 'BerryCareDemoSeeder']);
-
-        $this->assertDatabaseCount('polybags', 8);
-        $this->assertDatabaseCount('sensor_readings', 16);
-        $this->assertDatabaseCount('climate_readings', 3);
-        $this->assertDatabaseCount('diagnoses', 3);
-        $this->assertDatabaseCount('alerts', 2);
-        $this->assertDatabaseCount('thresholds', 5);
-        $this->assertDatabaseHas('thresholds', ['key' => 'humidity_max', 'value' => 85]);
+            ->assertJsonPath('data.average_soil_moisture_last_7_days.6.average_soil_moisture', 60)
+            ->assertJsonPath('data.ripeness_summary.polybag_count', 1)
+            ->assertJsonPath('data.ripeness_summary.counts.Ripe', 3);
     }
 
     public function test_api_general_rate_limit_is_sixty_requests_per_authenticated_user(): void

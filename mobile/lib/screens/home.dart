@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/berry_care_service.dart';
 import '../helper/constant.dart';
 import '../helper/google_auth.dart';
 import '../helper/session.dart';
@@ -16,15 +17,18 @@ import 'tabs/profile_tab.dart';
 import 'tabs/scan_tab.dart';
 
 class Home extends StatefulWidget {
-  const Home({this.skipSessionCheck = false, super.key});
+  const Home({this.skipSessionCheck = false, this.service, super.key});
 
   final bool skipSessionCheck;
+  final BerryCareService? service;
 
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
+  late final BerryCareService _service;
+  final ValueNotifier<int> _refreshSignal = ValueNotifier<int>(0);
   int _selectedIndex = 0;
   bool _checkingSession = true;
   bool _expiryHandled = false;
@@ -33,6 +37,8 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    _service = widget.service ?? ApiService();
+    _service.onUnauthorized = _expireSession;
     if (widget.skipSessionCheck) {
       _checkingSession = false;
     } else {
@@ -97,10 +103,16 @@ class _HomeState extends State<Home> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) =>
-            const Login(initialMessage: 'Sesi berakhir, silakan login lagi'),
+            const Login(initialMessage: 'Sesi berakhir, silakan login lagi.'),
       ),
       (_) => false,
     );
+  }
+
+  @override
+  void dispose() {
+    _refreshSignal.dispose();
+    super.dispose();
   }
 
   Future<void> _logout() async {
@@ -223,10 +235,17 @@ class _HomeState extends State<Home> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            HomeTab(onSelectTab: _selectTab),
-            ScanTab(active: _selectedIndex == 1),
-            const PotsTab(),
-            const HistoryTab(),
+            HomeTab(
+              onSelectTab: _selectTab,
+              service: _service,
+              refreshSignal: _refreshSignal,
+            ),
+            ScanTab(
+              service: _service,
+              onDiagnosisSaved: () => _refreshSignal.value++,
+            ),
+            PotsTab(service: _service, refreshSignal: _refreshSignal),
+            HistoryTab(service: _service, refreshSignal: _refreshSignal),
             ProfileTab(onLogout: _logout),
           ],
         ),

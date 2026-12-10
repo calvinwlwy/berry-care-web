@@ -9,8 +9,7 @@
 </head>
 <body>
     <div
-        x-data="{ sidebarOpen: false, activeAlerts: @js($activeAlerts) }"
-        @alerts-updated.window="activeAlerts = $event.detail"
+        x-data="{ sidebarOpen: false }"
         @open-logout-confirmation.window="sidebarOpen = false; $dispatch('open-modal', 'logout-confirmation')"
         class="min-h-screen"
     >
@@ -37,15 +36,14 @@
             <nav class="flex flex-col gap-1 px-3">
                 @php
                     $items = [
-                        ['Dashboard', 'Overview', 'grid', 'dashboard', null],
-                        ['Lahan & Polybag', 'Data Telemetri', 'leaf', 'polybags.index', null],
-                        ['Riwayat Diagnosis AI', 'Leaf & Fruit Scans', 'scan', 'diagnosis.index', null],
-                        ['Early Warning & Alerts', 'Peringatan Aktif', 'bell', 'alerts.index', true],
-                        ['Konfigurasi Threshold', 'Ambang Batas', 'sliders', 'thresholds.index', null],
-                        ['Manajemen Pengguna', 'Akses Tim', 'users', 'users.index', null],
+                        ['Dashboard', 'Ringkasan', 'grid', 'dashboard'],
+                        ['Lahan & Polybag', 'Data kebun', 'leaf', 'polybags.index'],
+                        ['Riwayat Diagnosis AI', 'Hasil diagnosis', 'scan', 'diagnosis.index'],
+                        ['Konfigurasi Threshold', 'Ambang batas', 'sliders', 'thresholds.index'],
+                        ['Manajemen Pengguna', 'Akses pengguna', 'users', 'users.index'],
                     ];
                 @endphp
-                @foreach ($items as [$label, $sub, $icon, $routeName, $count])
+                @foreach ($items as [$label, $sub, $icon, $routeName])
                     @php($active = request()->routeIs($routeName))
                     <a
                         href="{{ route($routeName) }}"
@@ -57,9 +55,6 @@
                             <span class="whitespace-nowrap text-[13px] font-semibold">{{ $label }}</span>
                             <span class="mt-0.5 text-[10px] text-berry-muted">{{ $sub }}</span>
                         </span>
-                        @if ($count)
-                            <span x-show="activeAlerts > 0" x-text="activeAlerts" class="ml-auto grid size-5 place-items-center rounded-full bg-berry-crimson text-[10px] font-bold text-white"></span>
-                        @endif
                     </a>
                 @endforeach
             </nav>

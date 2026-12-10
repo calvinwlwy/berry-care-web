@@ -35,6 +35,16 @@ class Polybag extends Model
         return $this->hasMany(Diagnosis::class);
     }
 
+    public function ripenessScans(): HasMany
+    {
+        return $this->hasMany(RipenessScan::class);
+    }
+
+    public function latestRipenessScan(): HasOne
+    {
+        return $this->hasOne(RipenessScan::class)->latestOfMany('scanned_at');
+    }
+
     public function alerts(): HasMany
     {
         return $this->hasMany(Alert::class);

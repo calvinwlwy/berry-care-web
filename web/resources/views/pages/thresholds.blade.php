@@ -7,7 +7,7 @@
                 <h1 class="font-display text-[23px] leading-tight font-bold tracking-tight">Konfigurasi Threshold</h1>
                 <p class="mt-1.5 text-xs text-berry-muted">Atur ambang batas sistem peringatan otomatis untuk kondisi kebun.</p>
             </div>
-            <x-badge tone="slate">Terakhir diubah 12 Jan 2026</x-badge>
+            <x-badge tone="slate">{{ $updatedAt ? 'Terakhir diubah '.$updatedAt->format('d M Y H:i') : 'Belum ada data threshold' }}</x-badge>
         </section>
 
         <form action="{{ route('thresholds.update') }}" method="POST">
@@ -45,7 +45,11 @@
                             <span>Pastikan perubahan nilai telah dikonsultasikan dengan agronomis kebun.</span>
                         </div>
                     </x-card>
-                    <x-button type="submit" class="w-full">Simpan Konfigurasi</x-button>
+                    @if (auth()->user()->role === 'admin')
+                        <x-button type="submit" class="w-full">Simpan Konfigurasi</x-button>
+                    @else
+                        <p class="rounded-control border border-berry-border bg-berry-canvas p-3 text-xs text-berry-muted">Hanya admin yang dapat mengubah threshold.</p>
+                    @endif
                 </aside>
             </div>
         </form>
