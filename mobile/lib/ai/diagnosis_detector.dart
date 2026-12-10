@@ -63,6 +63,7 @@ class YoloDetector implements DiagnosisDetector {
       final yolo = YOLO(
         modelPath: modelPath,
         task: YOLOTask.detect,
+        useMultiInstance: true,
         numItemsThreshold: 20,
       );
       if (!await yolo.loadModel()) return false;

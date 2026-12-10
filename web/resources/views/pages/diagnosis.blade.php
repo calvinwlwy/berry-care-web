@@ -87,7 +87,7 @@
                             <td class="whitespace-nowrap px-4 py-3 text-berry-muted">{{ $scan->scanned_at?->format('d M Y H:i') ?? '—' }}</td>
                             <td class="px-4 py-3 font-semibold">{{ $scan->polybag?->code ?? '—' }}</td>
                             <td class="px-4 py-3">{{ collect($scan->counts)->map(fn ($count, $class) => $class.': '.$count)->join(' • ') ?: 'Tidak ada deteksi di atas ambang' }}</td>
-                            <td class="px-4 py-3">{{ $scan->model_name ? 'Model (disimpan otomatis)' : 'Input manual' }}</td>
+                            <td class="px-4 py-3">{{ $scan->model_name ? 'Saran model, disimpan pengguna' : 'Input manual' }}</td>
                             <td class="px-4 py-3"><x-button variant="ghost" @click="$dispatch('open-modal', 'ripeness-scan-{{ $scan->id }}')">Lihat</x-button></td>
                         </tr>
                     @empty
@@ -121,7 +121,7 @@
                     </div>
                     <div>
                         <div class="flex flex-wrap gap-2">
-                            <x-badge :tone="$aiAssisted ? 'green' : 'slate'">{{ $aiAssisted ? 'Hasil AI (Disimpan Otomatis)' : 'Input Manual' }}</x-badge>
+                            <x-badge :tone="$aiAssisted ? 'green' : 'slate'">{{ $aiAssisted ? 'Saran AI (Disimpan Pengguna)' : 'Input Manual' }}</x-badge>
                             <x-badge :tone="$severityTone">{{ $scan->label }}</x-badge>
                             <x-badge tone="slate">{{ $typeLabels[$scan->type] ?? ucfirst($scan->type) }}</x-badge>
                             <x-badge :tone="$severityTone">{{ $severityLabels[$scan->severity] ?? ucfirst($scan->severity) }}</x-badge>
@@ -166,7 +166,7 @@
                     </div>
                     <div>
                         <div class="flex flex-wrap gap-2">
-                            <x-badge :tone="$scan->model_name ? 'green' : 'slate'">{{ $scan->model_name ? 'Hasil AI (Disimpan Otomatis)' : 'Input Manual' }}</x-badge>
+                            <x-badge :tone="$scan->model_name ? 'green' : 'slate'">{{ $scan->model_name ? 'Saran AI (Disimpan Pengguna)' : 'Input Manual' }}</x-badge>
                             <x-badge tone="slate">Kematangan buah</x-badge>
                         </div>
                         <dl class="mt-4 grid grid-cols-2 gap-3 text-xs">

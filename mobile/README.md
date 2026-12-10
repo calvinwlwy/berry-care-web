@@ -58,8 +58,8 @@ Mode **Kematangan** memakai model terpisah
 `assets/models/strawberry_ripeness.tflite` dengan ambang confidence 0.35.
 Jika model belum tersedia, operator tetap dapat memasukkan dan mengoreksi
 jumlah kelas secara manual. Bila model menghasilkan deteksi, jumlah kelas
-dihitung dan disimpan otomatis setelah inferensi selesai. Nama kelas
-mengikuti metadata model terlatih;
+dihitung otomatis; pratinjau menyediakan pilihan simpan atau buang hasil.
+Nama kelas mengikuti metadata model terlatih;
 proyek tidak mengasumsikan kelas atau dataset kematangan tertentu. Ikuti
 [`ml/ripeness/README.md`](../ml/ripeness/README.md) untuk menyiapkan training
 di Colab, lalu gunakan API `/api/ripeness-scans` untuk menyimpan pemindaian.

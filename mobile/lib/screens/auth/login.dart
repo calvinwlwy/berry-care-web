@@ -573,62 +573,14 @@ class _BerryLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 53,
-      height: 53,
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF1F2),
-        border: Border.all(color: const Color(0xFFFEE2E2)),
-        borderRadius: BorderRadius.circular(cardRadius),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(cardRadius),
+      child: Image.asset(
+        'assets/branding/berrycare_mark.png',
+        width: 53,
+        height: 53,
+        fit: BoxFit.cover,
       ),
-      child: CustomPaint(painter: _BerryLogoPainter()),
     );
   }
-}
-
-class _BerryLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 48;
-    canvas.save();
-    canvas.scale(scale);
-
-    final berry = Path()
-      ..moveTo(24, 17)
-      ..cubicTo(16.2, 9.9, 5.5, 15.4, 7.8, 25.1)
-      ..cubicTo(10.2, 35.5, 24, 42, 24, 42)
-      ..cubicTo(24, 42, 37.8, 35.5, 40.2, 25.1)
-      ..cubicTo(42.5, 15.4, 31.8, 9.9, 24, 17)
-      ..close();
-    canvas.drawPath(berry, Paint()..color = dangerColor);
-
-    final leaf = Path()
-      ..moveTo(24, 17)
-      ..cubicTo(22.2, 9.6, 26.8, 5.9, 33.4, 5.5)
-      ..cubicTo(33.2, 11.5, 30.1, 16.1, 24, 17)
-      ..close();
-    canvas.drawPath(leaf, Paint()..color = primaryColor);
-
-    final secondLeaf = Path()
-      ..moveTo(23.5, 16.5)
-      ..cubicTo(18.4, 11, 13.3, 12.4, 9.9, 15.7)
-      ..cubicTo(14.9, 18.5, 19.4, 19.5, 23.5, 16.5)
-      ..close();
-    canvas.drawPath(secondLeaf, Paint()..color = accentGreen);
-
-    final seedPaint = Paint()..color = const Color(0xFFFFF1F2);
-    for (final seed in const [
-      Offset(17, 25),
-      Offset(26, 23),
-      Offset(32, 28),
-      Offset(21, 33),
-      Offset(28, 35),
-    ]) {
-      canvas.drawCircle(seed, 1.2, seedPaint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

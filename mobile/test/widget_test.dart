@@ -213,7 +213,7 @@ void main() {
     await Session.clear();
   });
 
-  testWidgets('scan saves the suggested diagnosis without manual entry', (
+  testWidgets('scan previews AI result before saving diagnosis', (
     tester,
   ) async {
     final detector = _FakeDetector(
@@ -232,11 +232,15 @@ void main() {
     );
     final service = await _openScanWithPhoto(tester, detector);
 
-    await tester.pumpAndSettle();
-    expect(find.text('Tinjau saran model'), findsNothing);
-    expect(find.text('Simpan hasil deteksi'), findsNothing);
-    expect(find.text('Sehat / Tidak Terdeteksi Penyakit'), findsNothing);
+    expect(service.createDiagnosisCalls, 0);
+    expect(find.text('Hasil Scan Penyakit'), findsOneWidget);
+    expect(find.textContaining('Kapang Kelabu (Botrytis) 91%'), findsOneWidget);
+    expect(find.text('Hapus riwayat'), findsOneWidget);
+    expect(find.text('Simpan riwayat'), findsOneWidget);
     expect(find.byKey(const ValueKey('finding-label')), findsNothing);
+
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
     expect(service.createDiagnosisCalls, 1);
     expect(service.lastDiagnosisLabel, 'Kapang Kelabu (Botrytis)');
     expect(service.lastDiagnosisType, 'fruit');
@@ -251,23 +255,29 @@ void main() {
     await Session.clear();
   });
 
-  testWidgets(
-    'scan saves a healthy confirmation when there are no detections',
-    (tester) async {
-      final service = await _openScanWithPhoto(tester, _FakeDetector());
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('finding-label')), findsNothing);
-      expect(find.text('Sehat / Tidak Terdeteksi Penyakit'), findsNothing);
-      expect(service.createDiagnosisCalls, 1);
-      expect(service.lastDiagnosisLabel, 'Sehat / Tidak Terdeteksi Penyakit');
-      expect(service.lastDiagnosisSeverity, 'ok');
-      expect(service.lastDiagnosisConfidence, isNull);
-      expect(service.lastDiagnosisDetections, isEmpty);
-      await Session.clear();
-    },
-  );
+  testWidgets('scan previews empty disease result and saves on request', (
+    tester,
+  ) async {
+    final service = await _openScanWithPhoto(tester, _FakeDetector());
+    expect(service.createDiagnosisCalls, 0);
+    expect(find.text('Hasil Scan Penyakit'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Tidak ada gejala terdeteksi oleh model. Ini bukan jaminan tanaman sehat.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
+    expect(service.createDiagnosisCalls, 1);
+    expect(service.lastDiagnosisLabel, 'Sehat / Tidak Terdeteksi Penyakit');
+    expect(service.lastDiagnosisSeverity, 'ok');
+    expect(service.lastDiagnosisConfidence, isNull);
+    expect(service.lastDiagnosisDetections, isEmpty);
+    await Session.clear();
+  });
 
-  testWidgets('scan does not show confirmation controls after inference', (
+  testWidgets('scan keeps disease preview when save fails and allows retry', (
     tester,
   ) async {
     final service = await _openScanWithPhoto(
@@ -282,14 +292,49 @@ void main() {
         ],
       ),
     );
+    service.diagnosisFailure = const ApiException(
+      message: 'Koneksi gagal.',
+      statusCode: 0,
+    );
+    await tester.tap(find.text('Simpan riwayat'));
     await tester.pumpAndSettle();
+    expect(service.createDiagnosisCalls, 0);
+    expect(
+      find.textContaining('Gagal menyimpan: Koneksi gagal.'),
+      findsOneWidget,
+    );
+    expect(find.text('Hasil Scan Penyakit'), findsOneWidget);
 
+    service.diagnosisFailure = null;
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
     expect(service.createDiagnosisCalls, 1);
-    expect(service.lastDiagnosisLabel, 'Kapang Kelabu (Botrytis)');
-    expect(find.text('Sehat / Tidak Terdeteksi Penyakit'), findsNothing);
-    expect(find.text('Simpan hasil deteksi'), findsNothing);
+    expect(find.text('Hasil Scan Penyakit'), findsNothing);
+    await Session.clear();
+  });
+
+  testWidgets('scan discards pending disease result without saving', (
+    tester,
+  ) async {
+    final service = await _openScanWithPhoto(
+      tester,
+      _FakeDetector(
+        detections: const [
+          Detection(
+            className: 'Gray Mold',
+            confidence: 0.81,
+            box: Rect.fromLTRB(0.1, 0.1, 0.8, 0.8),
+          ),
+        ],
+      ),
+    );
+    expect(service.createDiagnosisCalls, 0);
+    expect(find.text('Hapus riwayat'), findsOneWidget);
+    await tester.tap(find.text('Hapus riwayat'));
+    await tester.pumpAndSettle();
+    expect(service.createDiagnosisCalls, 0);
+    expect(find.text('Hasil Scan Penyakit'), findsNothing);
     expect(find.byKey(const ValueKey('finding-label')), findsNothing);
-    expect(service.lastDiagnosisDetections?.single['label'], 'Gray Mold');
     await Session.clear();
   });
 
@@ -317,12 +362,18 @@ void main() {
     }
 
     expect(detector.detectCalls, 2);
+    expect(service.createDiagnosisCalls, 0);
+    expect(find.text('Hasil Scan Penyakit'), findsOneWidget);
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
     expect(service.createDiagnosisCalls, 1);
     expect(find.text('Simpan hasil deteksi'), findsNothing);
     await Session.clear();
   });
 
-  testWidgets('ripeness model saves detections automatically', (tester) async {
+  testWidgets('ripeness scan previews detections before saving', (
+    tester,
+  ) async {
     final detector = _FakeDetector(
       detections: const [
         Detection(
@@ -338,20 +389,24 @@ void main() {
       ripenessDetector: detector,
       initialRipenessMode: true,
     );
-    await tester.pumpAndSettle();
     expect(detector.detectCalls, 1);
-    expect(service.createRipenessScanCalls, 1);
+    expect(service.createRipenessScanCalls, 0);
+    expect(find.text('Hasil Scan Kematangan'), findsOneWidget);
+    expect(find.textContaining('Ripe: 1'), findsOneWidget);
+    expect(find.text('Hapus riwayat'), findsOneWidget);
+    expect(find.text('Simpan riwayat'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
+    expect(service.createRipenessScanCalls, 1);
     expect(service.lastRipenessPolybagId, 5);
     expect(service.lastRipenessCounts, {'Ripe': 1});
     expect(service.lastRipenessDetections?.single['label'], 'Ripe');
     expect(service.lastRipenessModelName, 'strawberry_ripeness.tflite');
-    expect(find.text('Tinjau hasil'), findsNothing);
-    expect(find.text('Simpan Estimasi'), findsNothing);
     await Session.clear();
   });
 
-  testWidgets('ripeness model automatically saves a scan without detections', (
+  testWidgets('ripeness scan previews empty result and saves on request', (
     tester,
   ) async {
     final detector = _FakeDetector();
@@ -361,14 +416,44 @@ void main() {
       ripenessDetector: detector,
       initialRipenessMode: true,
     );
-    await tester.pumpAndSettle();
+    expect(service.createRipenessScanCalls, 0);
     expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Hasil Scan Kematangan'), findsOneWidget);
+    expect(
+      find.textContaining('Tidak ada objek kematangan terdeteksi'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Simpan riwayat'));
+    await tester.pumpAndSettle();
     expect(service.createRipenessScanCalls, 1);
     expect(service.lastRipenessCounts, isEmpty);
     expect(service.lastRipenessDetections, isEmpty);
     expect(service.lastRipenessModelName, 'strawberry_ripeness.tflite');
-    expect(find.text('Tinjau hasil'), findsNothing);
-    expect(find.text('Simpan Estimasi'), findsNothing);
+    await Session.clear();
+  });
+
+  testWidgets('ripeness scan discards pending result without saving', (
+    tester,
+  ) async {
+    final service = await _openScanWithPhoto(
+      tester,
+      _FakeDetector(),
+      ripenessDetector: _FakeDetector(
+        detections: const [
+          Detection(
+            className: 'Ripe',
+            confidence: 0.81,
+            box: Rect.fromLTRB(0.1, 0.2, 0.7, 0.8),
+          ),
+        ],
+      ),
+      initialRipenessMode: true,
+    );
+    expect(service.createRipenessScanCalls, 0);
+    await tester.tap(find.text('Hapus riwayat'));
+    await tester.pumpAndSettle();
+    expect(service.createRipenessScanCalls, 0);
+    expect(find.text('Hasil Scan Kematangan'), findsNothing);
     await Session.clear();
   });
 
@@ -659,7 +744,7 @@ void main() {
       MaterialApp(home: HistoryDetail(diagnosis: diagnosis)),
     );
 
-    expect(find.text('Hasil AI (Disimpan Otomatis)'), findsOneWidget);
+    expect(find.text('Saran AI (Disimpan Pengguna)'), findsOneWidget);
     expect(find.text('Kategori'), findsOneWidget);
     expect(find.text('Infeksi Jamur'), findsOneWidget);
     expect(find.text('Rekomendasi Tindakan Awal'), findsOneWidget);

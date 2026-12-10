@@ -2,15 +2,17 @@
 
 Scan menjalankan model LiteRT/TFLite lokal bila file model tersedia. Keluaran
 model tetap merupakan saran, bukan diagnosis final. Pada pemindaian penyakit,
-hasil yang dipetakan aplikasi langsung disimpan tanpa lembar konfirmasi atau
-form input lanjutan.
+hasil yang dipetakan aplikasi ditampilkan untuk ditinjau sebelum pengguna
+memilih menyimpan atau membuangnya.
 
 ```mermaid
 flowchart LR
     A[Foto tanaman] --> B[Deteksi YOLO di perangkat]
     B --> C[Aplikasi memetakan hasil model]
-    C --> D[Simpan otomatis ke API]
-    D --> E[Riwayat diagnosis]
+    C --> D{Simpan riwayat?}
+    D -->|Ya| E[POST /api/diagnoses]
+    D -->|Hapus| F[Buang hasil sementara]
+    E --> G[Riwayat diagnosis]
 ```
 
 ## Dataset acuan
@@ -64,11 +66,12 @@ maksimal 1600 piksel dan dikompresi agar tidak melebihi 5 MB. Model dimuat
 saat pertama kali foto dipilih. Confidence minimum 0.70 dan IoU 0.45
 digunakan untuk inferensi/NMS; maksimal 20 deteksi diteruskan ke API.
 Pratinjau menghitung ulang letak kotak untuk `BoxFit.contain`.
-Jika tidak ada deteksi yang lolos, aplikasi menyimpan `Sehat / Tidak
+Jika tidak ada deteksi yang lolos, aplikasi menampilkan `Sehat / Tidak
 Terdeteksi Penyakit` dengan tingkat normal dan tanpa confidence diagnosis.
 Bila deteksi ditemukan, label dari deteksi tertinggi, jenis, tingkat tertinggi,
-confidence, dan ringkasan catatan diisi otomatis lalu disimpan. Form Temuan
-Lapangan tidak dibuka untuk hasil AI.
+confidence, dan ringkasan catatan diisi otomatis. Pengguna dapat menyimpan
+hasil tersebut ke riwayat atau membuangnya. Form Temuan Lapangan tidak dibuka
+untuk hasil AI.
 Paket `ultralytics_yolo` menyediakan implementasi native Android dan iOS,
 bukan web. Saat aplikasi dibuka di Chrome atau platform desktop, deteksi
 dinonaktifkan dan pengguna diarahkan ke input temuan manual.

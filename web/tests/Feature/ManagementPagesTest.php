@@ -77,7 +77,7 @@ class ManagementPagesTest extends TestCase
             ->assertSee('Kematangan terakhir')
             ->assertSee('Ripe: 3')
             ->assertSee('Riwayat estimasi kematangan')
-            ->assertSee('Model (disimpan otomatis)')
+            ->assertSee('Saran model, disimpan pengguna')
             ->assertDontSee('Catat Pembacaan');
     }
 
@@ -125,7 +125,7 @@ class ManagementPagesTest extends TestCase
             ->assertSee('Riwayat Estimasi Kematangan')
             ->assertSee('POT-81')
             ->assertSee('Ripe: 2')
-            ->assertSee('Model (disimpan otomatis)')
+            ->assertSee('Saran model, disimpan pengguna')
             ->assertSee('Detail Estimasi Kematangan')
             ->assertSee('83.5%');
     }
@@ -151,7 +151,7 @@ class ManagementPagesTest extends TestCase
             ->assertOk()
             ->assertSee('data-detections=')
             ->assertSee('Infeksi Jamur')
-            ->assertSee('Hasil AI (Disimpan Otomatis)')
+            ->assertSee('Saran AI (Disimpan Pengguna)')
             ->assertSee('Rekomendasi Tindakan Awal')
             ->assertSee('Pisahkan buah yang terdampak dan periksa buah di sekitarnya');
     }

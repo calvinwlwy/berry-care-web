@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Dashboard' }} — Berry Care</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/berrycare_mark.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
@@ -22,9 +23,7 @@
         >
             <div class="flex h-[92px] items-center border-b border-white/10 px-6">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-3">
-                    <span class="grid size-[42px] place-items-center rounded-[9px] bg-berry-green-bright text-green-950">
-                        <x-icon name="leaf" size="22"/>
-                    </span>
+                    <img src="{{ asset('images/berrycare_mark.png') }}" alt="" class="size-[42px] rounded-[9px] object-cover">
                     <span>
                         <span class="block font-display text-lg leading-tight font-bold tracking-tight">Berry Care</span>
                         <span class="mt-1 block text-[11px] tracking-wide text-berry-slate-400">Haifresh Lembang</span>

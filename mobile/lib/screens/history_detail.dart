@@ -134,7 +134,7 @@ class _SourceBadge extends StatelessWidget {
       border: Border.all(color: isAiAssisted ? lightGreen : borderColor),
     ),
     child: Text(
-      isAiAssisted ? 'Hasil AI (Disimpan Otomatis)' : 'Input Manual',
+      isAiAssisted ? 'Saran AI (Disimpan Pengguna)' : 'Input Manual',
       style: TextStyle(
         color: isAiAssisted ? darkGreen : mutedColor,
         fontSize: 10,

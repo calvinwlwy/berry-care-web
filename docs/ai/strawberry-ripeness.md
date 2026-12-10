@@ -1,16 +1,18 @@
 # Estimasi kematangan stroberi
 
 Fitur kematangan adalah alur terpisah dari saran deteksi penyakit. Model
-tidak menyatakan diagnosis final; hasil deteksi dan jumlah kelas disimpan
-otomatis setelah inferensi selesai tanpa form atau lembar konfirmasi.
+tidak menyatakan diagnosis final; hasil deteksi dan jumlah kelas ditampilkan
+setelah inferensi. Pengguna memilih menyimpan ke riwayat atau membuang hasil
+sementara.
 
 ```mermaid
 flowchart LR
     A[Foto tanaman] --> B[Deteksi LiteRT di perangkat]
     B --> C[Aplikasi menghitung jumlah kelas]
-    C --> D[POST /api/ripeness-scans otomatis]
-    D --> E[Riwayat pemindaian]
-    D --> F[Ringkasan Beranda dan dashboard]
+    C --> D{Simpan riwayat?}
+    D -->|Ya| E[POST /api/ripeness-scans]
+    D -->|Hapus| G[Buang hasil sementara]
+    E --> F[Riwayat dan ringkasan]
 ```
 
 ## Dataset dan kelas
@@ -67,10 +69,11 @@ mencegah pot dihapus, tetapi pot dapat dinonaktifkan.
 Foto wajib JPG/PNG, maksimal 5 MB. `counts` adalah objek JSON dengan nama
 kelas sebagai kunci dan jumlah bilangan bulat non-negatif sebagai nilai.
 Model yang menemukan objek mengisi jumlah otomatis dari kotak deteksi dan
-aplikasi menyimpan hasil otomatis tanpa input manual. Jika tidak ada objek
-terdeteksi, `counts` dan `detections` kosong tetap disimpan agar hasil nihil
-tercatat. Input jumlah manual hanya menjadi fallback saat model tidak
-tersedia. Untuk multipart, kirim `counts` dan `detections` sebagai string JSON.
+aplikasi menghitung jumlah secara otomatis. Pengguna dapat menyimpan hasil
+atau membuangnya tanpa membuat riwayat. Jika tidak ada objek terdeteksi,
+`counts` dan `detections` kosong dapat disimpan agar hasil nihil tercatat.
+Input jumlah manual hanya menjadi fallback saat model tidak tersedia. Untuk
+multipart, kirim `counts` dan `detections` sebagai string JSON.
 
 ## Batasan dan verifikasi
 

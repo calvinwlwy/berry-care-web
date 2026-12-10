@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Masuk — Berry Care</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/berrycare_mark.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-white">
@@ -16,7 +17,7 @@
         <section class="relative z-10 flex w-full max-w-[480px] flex-col justify-center">
             <div class="absolute -top-[78px] left-0">
                 <a href="{{ route('login') }}" class="flex items-center gap-3">
-                    <span class="grid size-[42px] place-items-center rounded-[9px] bg-berry-green text-white shadow-lg"><x-icon name="leaf" size="22"/></span>
+                    <img src="{{ asset('images/berrycare_mark.png') }}" alt="" class="size-[42px] rounded-[9px] object-cover shadow-lg">
                     <span>
                         <span class="block font-display text-lg leading-tight font-bold tracking-tight text-white">Berry Care</span>
                         <span class="mt-1 block text-[11px] tracking-wide text-white/75">Haifresh Lembang</span>

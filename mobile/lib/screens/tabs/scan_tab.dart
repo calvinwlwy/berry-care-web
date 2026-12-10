@@ -236,15 +236,6 @@ class _ScanTabState extends State<ScanTab> {
         _labelMap = labels;
         _analyzing = false;
       });
-      await _saveAiDiagnosis(
-        FindingSuggestion.fromDetections(
-          detections,
-          labels,
-          fallbackType: _type,
-        ),
-        detections: detections,
-        modelName: scanModelName,
-      );
     } on TimeoutException {
       if (!mounted) return;
       setState(() {
@@ -301,7 +292,6 @@ class _ScanTabState extends State<ScanTab> {
         _ripenessDetections = detections;
         _analyzing = false;
       });
-      await _saveRipenessScan(detections);
     } on TimeoutException {
       if (!mounted) return;
       setState(() {
@@ -397,12 +387,6 @@ class _ScanTabState extends State<ScanTab> {
     }
   }
 
-  Future<void> _retrySaveRipenessScan() async {
-    final detections = _ripenessDetections;
-    if (detections == null) return;
-    await _saveRipenessScan(detections);
-  }
-
   Future<void> _saveAiDiagnosis(
     FindingSuggestion suggestion, {
     required List<Detection> detections,
@@ -451,7 +435,54 @@ class _ScanTabState extends State<ScanTab> {
     }
   }
 
-  Future<void> _retrySaveAiDiagnosis() async {
+  bool get _hasPendingAiResult => _ripenessMode
+      ? _ripenessDetections != null
+      : _detections != null && _labelMap != null;
+
+  String _pendingResultSummary() {
+    if (_ripenessMode) {
+      final detections = _ripenessDetections ?? const <Detection>[];
+      if (detections.isEmpty) {
+        return 'Tidak ada objek kematangan terdeteksi di atas ambang.';
+      }
+      return ripenessCountsFromDetections(detections).entries
+          .map((entry) {
+            final topConfidence = detections
+                .where((detection) => detection.className == entry.key)
+                .map((detection) => detection.confidence)
+                .reduce((first, second) => first > second ? first : second);
+            return '${entry.key}: ${entry.value} • '
+                '${(topConfidence * 100).toStringAsFixed(0)}%';
+          })
+          .join(' • ');
+    }
+
+    final detections = _detections ?? const <Detection>[];
+    final labels = _labelMap;
+    if (detections.isEmpty || labels == null) {
+      return 'Tidak ada gejala terdeteksi oleh model. Ini bukan jaminan tanaman sehat.';
+    }
+    final findings = detections
+        .take(4)
+        .map((detection) {
+          final label = labels.resolve(detection.className);
+          return '${label.nameId} ${(detection.confidence * 100).toStringAsFixed(0)}%';
+        })
+        .join(' • ');
+    final suggestion = FindingSuggestion.fromDetections(
+      detections,
+      labels,
+      fallbackType: _type,
+    );
+    return '$findings • Tingkat: ${_severityLabel(suggestion.severity)}';
+  }
+
+  Future<void> _savePendingResult() async {
+    if (_ripenessMode) {
+      final detections = _ripenessDetections;
+      if (detections != null) await _saveRipenessScan(detections);
+      return;
+    }
     final detections = _detections;
     final labels = _labelMap;
     if (detections == null || labels == null) return;
@@ -460,6 +491,20 @@ class _ScanTabState extends State<ScanTab> {
       detections: detections,
       modelName: scanModelName,
     );
+  }
+
+  void _discardPendingResult() {
+    setState(() {
+      _photo = null;
+      _photoBytes = null;
+      _detections = null;
+      _ripenessDetections = null;
+      _labelMap = null;
+      _saveError = null;
+      _detectionError = null;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Hasil scan dihapus.')));
   }
 
   Future<void> _openFindingForm({
@@ -611,7 +656,9 @@ class _ScanTabState extends State<ScanTab> {
                     polybag: _selectedPolybag,
                     loading: _loadingPolybags,
                     error: _polybagError,
-                    onTap: _loadingPolybags ? null : _openPolybagPicker,
+                    onTap: _loadingPolybags || _hasPendingAiResult
+                        ? null
+                        : _openPolybagPicker,
                     onRetry: _loadPreviousPolybag,
                   ),
                 ),
@@ -649,14 +696,6 @@ class _ScanTabState extends State<ScanTab> {
                         ),
                       ],
                     ),
-                  ),
-                if (_saveError != null)
-                  _ScanNotice(
-                    message: 'Hasil gagal disimpan: $_saveError',
-                    actionLabel: 'Coba simpan lagi',
-                    onAction: _ripenessMode
-                        ? _retrySaveRipenessScan
-                        : _retrySaveAiDiagnosis,
                   ),
                 if (_modelUnavailable)
                   _ScanNotice(
@@ -747,7 +786,83 @@ class _ScanTabState extends State<ScanTab> {
                           ),
                   ),
                 ),
-                if (!keyboardVisible)
+                if (_hasPendingAiResult)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      pagePadding,
+                      space4,
+                      pagePadding,
+                      space8,
+                    ),
+                    child: AppCard(
+                      padding: const EdgeInsets.all(space12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _ripenessMode
+                                ? 'Hasil Scan Kematangan'
+                                : 'Hasil Scan Penyakit',
+                            style: const TextStyle(
+                              color: inkColor,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: space4),
+                          Text(
+                            _pendingResultSummary(),
+                            style: const TextStyle(
+                              color: mutedColor,
+                              fontSize: 11,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: space4),
+                          Text(
+                            _saveError == null
+                                ? 'Hasil AI adalah saran, bukan diagnosis final.'
+                                : 'Gagal menyimpan: $_saveError',
+                            style: TextStyle(
+                              color: _saveError == null
+                                  ? mutedColor
+                                  : dangerColor,
+                              fontSize: 10,
+                            ),
+                          ),
+                          const SizedBox(height: space8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: AppButton(
+                                  label: 'Hapus riwayat',
+                                  icon: Icons.delete_outline,
+                                  secondary: true,
+                                  onPressed: _savingResult
+                                      ? null
+                                      : _discardPendingResult,
+                                ),
+                              ),
+                              const SizedBox(width: space8),
+                              Expanded(
+                                child: AppButton(
+                                  label: _savingResult
+                                      ? 'Menyimpan...'
+                                      : 'Simpan riwayat',
+                                  icon: Icons.cloud_upload_outlined,
+                                  onPressed: _savingResult
+                                      ? null
+                                      : _savePendingResult,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (!keyboardVisible && !_hasPendingAiResult)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: pagePadding),
                     child: Text(
@@ -756,85 +871,87 @@ class _ScanTabState extends State<ScanTab> {
                       style: TextStyle(color: Colors.white, fontSize: 11),
                     ),
                   ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    space8,
-                    24,
-                    keyboardVisible ? space8 : space20,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _ScanAction(
-                        icon: _photo == null
-                            ? Icons.photo_library_outlined
-                            : Icons.refresh,
-                        label: _photo == null ? 'Galeri' : 'Foto ulang',
-                        onTap:
-                            _loadingPhoto ||
-                                _analyzing ||
-                                _savingResult ||
-                                !_polybagAvailable
-                            ? null
-                            : () => _pickPhoto(
-                                _photo == null
-                                    ? ImageSource.gallery
-                                    : ImageSource.camera,
-                              ),
-                      ),
-                      InkWell(
-                        key: const ValueKey('scan-shutter'),
-                        onTap:
-                            _loadingPhoto ||
-                                _analyzing ||
-                                _savingResult ||
-                                !_polybagAvailable
-                            ? null
-                            : () => _pickPhoto(ImageSource.camera),
-                        borderRadius: BorderRadius.circular(cardRadius),
-                        child: Container(
-                          width: 68,
-                          height: 68,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            border: Border.fromBorderSide(
-                              BorderSide(color: Colors.white70, width: 4),
-                            ),
-                          ),
-                          child: _loadingPhoto
-                              ? const Padding(
-                                  padding: EdgeInsets.all(space16),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: primaryColor,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.camera_alt_outlined,
-                                  color: darkGreen,
-                                  size: 27,
-                                ),
-                        ),
-                      ),
-                      if ((_ripenessMode &&
-                              (_modelUnavailable || _detectionError != null)) ||
-                          (!_ripenessMode && _detections == null))
+                if (!_hasPendingAiResult)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      space8,
+                      24,
+                      keyboardVisible ? space8 : space20,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
                         _ScanAction(
-                          icon: Icons.description_outlined,
-                          label: _ripenessMode ? 'Jumlah' : 'Isi manual',
-                          onTap: _photo == null
+                          icon: _photo == null
+                              ? Icons.photo_library_outlined
+                              : Icons.refresh,
+                          label: _photo == null ? 'Galeri' : 'Foto ulang',
+                          onTap:
+                              _loadingPhoto ||
+                                  _analyzing ||
+                                  _savingResult ||
+                                  !_polybagAvailable
                               ? null
-                              : _ripenessMode
-                              ? _openRipenessForm
-                              : () => _openFindingForm(
-                                  aiUnavailable: _modelUnavailable,
+                              : () => _pickPhoto(
+                                  _photo == null
+                                      ? ImageSource.gallery
+                                      : ImageSource.camera,
                                 ),
                         ),
-                    ],
+                        InkWell(
+                          key: const ValueKey('scan-shutter'),
+                          onTap:
+                              _loadingPhoto ||
+                                  _analyzing ||
+                                  _savingResult ||
+                                  !_polybagAvailable
+                              ? null
+                              : () => _pickPhoto(ImageSource.camera),
+                          borderRadius: BorderRadius.circular(cardRadius),
+                          child: Container(
+                            width: 68,
+                            height: 68,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                              border: Border.fromBorderSide(
+                                BorderSide(color: Colors.white70, width: 4),
+                              ),
+                            ),
+                            child: _loadingPhoto
+                                ? const Padding(
+                                    padding: EdgeInsets.all(space16),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: primaryColor,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_alt_outlined,
+                                    color: darkGreen,
+                                    size: 27,
+                                  ),
+                          ),
+                        ),
+                        if ((_ripenessMode &&
+                                (_modelUnavailable ||
+                                    _detectionError != null)) ||
+                            (!_ripenessMode && _detections == null))
+                          _ScanAction(
+                            icon: Icons.description_outlined,
+                            label: _ripenessMode ? 'Jumlah' : 'Isi manual',
+                            onTap: _photo == null
+                                ? null
+                                : _ripenessMode
+                                ? _openRipenessForm
+                                : () => _openFindingForm(
+                                    aiUnavailable: _modelUnavailable,
+                                  ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -851,7 +968,10 @@ class _ScanTabState extends State<ScanTab> {
     unselectedBackground: const Color(0x33000000),
     unselectedForeground: Colors.white,
     unselectedBorder: Colors.white54,
-    onSelected: (_) => setState(() => _type = type),
+    onSelected: (_) {
+      if (_hasPendingAiResult) return;
+      setState(() => _type = type);
+    },
   );
 
   Widget _modeChip(String label, bool ripeness) => AppChip(
@@ -863,7 +983,12 @@ class _ScanTabState extends State<ScanTab> {
     unselectedForeground: Colors.white,
     unselectedBorder: Colors.white54,
     onSelected: (_) {
-      if (_analyzing || _savingResult || _ripenessMode == ripeness) return;
+      if (_analyzing ||
+          _savingResult ||
+          _hasPendingAiResult ||
+          _ripenessMode == ripeness) {
+        return;
+      }
       setState(() {
         _ripenessMode = ripeness;
         _detections = null;
